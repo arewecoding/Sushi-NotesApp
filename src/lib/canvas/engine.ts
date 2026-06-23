@@ -133,6 +133,10 @@ export class DrawingEngine {
     return Array.from(this.engine.get_selected_ids());
   }
 
+  anySelectedImmovable(): boolean {
+    return this.engine.any_selected_immovable();
+  }
+
   getSelectionBounds(): [number, number, number, number] | null {
     const b = Array.from(this.engine.get_selection_bounds());
     return b.length === 4 ? [b[0], b[1], b[2], b[3]] : null;
@@ -188,6 +192,23 @@ export class DrawingEngine {
     return c === '' ? null : c;
   }
 
+  getSelectedOpacitiesJson(): string {
+    return this.engine.get_selected_opacities_json();
+  }
+
+  commitOpacityChange(originalJson: string, opacity: number) {
+    this.engine.commit_opacity_change(originalJson, opacity);
+  }
+
+  setSelectedOpacityPreview(opacity: number) {
+    this.engine.set_selected_opacity_preview(opacity);
+  }
+
+  getSelectedOpacity(): number | null {
+    const o = this.engine.get_selected_opacity();
+    return o < 0 ? null : o;
+  }
+
   getStrokesAt(x: number, y: number, radius: number): number[] {
     const arr = this.engine.get_strokes_at(x, y, radius);
     return Array.from(arr);
@@ -219,6 +240,11 @@ export class DrawingEngine {
     return [arr[0], arr[1], arr[2]];
   }
 
+  setViewport(offsetX: number, offsetY: number, scale: number): void {
+    this.engine.set_viewport(offsetX, offsetY, scale);
+    this.checkAndForwardWasmError();
+  }
+
   exportSvg(width: number, height: number): string {
     return this.engine.export_svg(width, height);
   }
@@ -243,6 +269,17 @@ export class DrawingEngine {
     const res = this.engine.add_text_object(x, y);
     this.checkAndForwardWasmError();
     return res;
+  }
+
+  addRectStroke(x: number, y: number, w: number, h: number, tool: string): number {
+    const res = this.engine.add_rect_stroke(x, y, w, h, tool);
+    this.checkAndForwardWasmError();
+    return res;
+  }
+
+  addRectStrokes(rects: Float64Array, tool: string, metadataJson?: string): void {
+    this.engine.add_rect_strokes(rects, tool, metadataJson);
+    this.checkAndForwardWasmError();
   }
 
   getTextObject(id: number): string {
@@ -386,6 +423,70 @@ export class DrawingEngine {
 
   setFeatureFlags(json: string): void {
     this.engine.set_feature_flags(json);
+    this.checkAndForwardWasmError();
+  }
+
+  // ─── Canvas Mode (Phase B — Bounded Canvas) ─────────────────────────────
+
+  setModeInfinite(): void {
+    this.engine.set_mode_infinite();
+    this.checkAndForwardWasmError();
+  }
+
+  /** Set bounded page mode with dimensions in canvas-space units. */
+  setModeFinite(width: number, height: number): void {
+    this.engine.set_mode_finite(width, height);
+    this.checkAndForwardWasmError();
+  }
+
+  /** Returns parsed CanvasMode object. */
+  getMode(): { type: string; width?: number; height?: number } {
+    try {
+      return JSON.parse(this.engine.get_mode());
+    } catch {
+      return { type: 'Infinite' };
+    }
+  }
+
+  /** Returns page width in canvas-space units, or null if Infinite. */
+  getPageWidth(): number | null {
+    const w = this.engine.get_page_width();
+    return w < 0 ? null : w;
+  }
+
+  /** Returns page height in canvas-space units, or null if Infinite. */
+  getPageHeight(): number | null {
+    const h = this.engine.get_page_height();
+    return h < 0 ? null : h;
+  }
+
+  /** Resize page dimensions in Finite mode. No-op in Infinite. */
+  resizePage(width: number, height: number): void {
+    this.engine.resize_page(width, height);
+    this.checkAndForwardWasmError();
+  }
+
+  /** Center page on screen at best-fit zoom. Screen dims in CSS px. */
+  fitToPage(screenWidth: number, screenHeight: number): void {
+    this.engine.fit_to_page(screenWidth, screenHeight);
+    this.checkAndForwardWasmError();
+  }
+
+  /** Run viewport clamping with given screen dimensions. */
+  clampViewport(screenWidth: number, screenHeight: number): void {
+    this.engine.clamp_viewport(screenWidth, screenHeight);
+    this.checkAndForwardWasmError();
+  }
+
+  /** Inform the engine of the current screen/canvas element size. */
+  setScreenSize(width: number, height: number): void {
+    this.engine.set_screen_size(width, height);
+    this.checkAndForwardWasmError();
+  }
+
+  /** Set the padding/margin applied when clamping and fitting the viewport */
+  setScreenMargin(margin: number): void {
+    this.engine.set_screen_margin(margin);
     this.checkAndForwardWasmError();
   }
 }

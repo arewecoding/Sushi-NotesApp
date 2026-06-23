@@ -7,6 +7,7 @@
     import { DEFAULTS } from '$lib/canvas/config';
     import { canvasInvoke } from '$lib/client/canvasApi';
     import { initErrorForwarding } from '$lib/canvas/errorForwarding';
+    import { registerBeforeSwitchHook, unregisterBeforeSwitchHook } from '$lib/stores/viewStore';
 
     let { canvasId, filePath }: { canvasId: string; filePath: string } = $props();
 
@@ -28,6 +29,15 @@
     let canUndo = $state(false);
     let canRedo = $state(false);
     let selectedColor: string | null = $state(null);
+
+    let bgSaveTimer: ReturnType<typeof setTimeout> | null = null;
+    $effect(() => {
+        const _b = bgConfig;
+        if (isLoaded && canvasComponent) {
+            if (bgSaveTimer) clearTimeout(bgSaveTimer);
+            bgSaveTimer = setTimeout(() => save(), 1000);
+        }
+    });
 
     // Fullscreen
     let shellEl: HTMLDivElement | null = $state(null);
@@ -77,9 +87,13 @@
         await load();
         autoSaveInterval = setInterval(save, 30_000);
         document.addEventListener('fullscreenchange', onFullscreenChange);
+        registerBeforeSwitchHook(async () => {
+            await save();
+        });
     });
 
     onDestroy(async () => {
+        unregisterBeforeSwitchHook();
         if (autoSaveInterval) clearInterval(autoSaveInterval);
         document.removeEventListener('fullscreenchange', onFullscreenChange);
         await save();

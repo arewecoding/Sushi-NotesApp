@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Plus } from "lucide-svelte";
+    import { featureFlags } from "$lib/stores/featureFlagStore";
 
     let {
         oninsert,
@@ -11,12 +12,18 @@
     let showDropdown = $state(false);
 
     const blockTypes = [
-        { type: "text", label: "Text", icon: "Aa" },
-        { type: "code", label: "Code", icon: "</>" },
-        { type: "todo", label: "Todo", icon: "☐" },
-        { type: "latex", label: "LaTeX", icon: "∑" },
-        { type: "canvas", label: "Canvas", icon: "✏" },
+        { type: "text",   label: "Text",   icon: "Aa",  flagKey: "block_text_enabled" },
+        { type: "code",   label: "Code",   icon: "</>",  flagKey: "block_code_enabled" },
+        { type: "table",  label: "Table",  icon: "⊞",   flagKey: "block_table_enabled" },
+        { type: "todo",   label: "Todo",   icon: "☐",   flagKey: "block_todo_enabled" },
+        { type: "latex",  label: "LaTeX",  icon: "∑",   flagKey: "block_latex_enabled" },
+        { type: "canvas", label: "Canvas", icon: "✏",   flagKey: "block_canvas_enabled" },
     ];
+
+    // Reactively filter to only enabled block types
+    let enabledBlockTypes = $derived(
+        blockTypes.filter((bt) => $featureFlags[bt.flagKey] !== false)
+    );
 
     function handleInsert(type: string) {
         showDropdown = false;
@@ -50,7 +57,7 @@
     <!-- Block type dropdown -->
     {#if showDropdown}
         <div class="inserter-dropdown">
-            {#each blockTypes as bt}
+            {#each enabledBlockTypes as bt}
                 <button
                     class="dropdown-item"
                     onclick={() => handleInsert(bt.type)}

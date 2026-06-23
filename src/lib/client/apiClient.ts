@@ -273,3 +273,45 @@ export async function createBlockCmd(
 ): Promise<any | null> {
     return await pyInvoke("create_block_cmd", { noteId, blockType, contentData }, options);
 }
+
+// ==========================================
+// Table Block Operations
+// ==========================================
+
+export async function parseTableCsvCmd(
+    csvText: string,
+    delimiter: string,
+    options?: InvokeOptions
+): Promise<{ columns: any[]; rows: any[] }> {
+    return await pyInvoke("parse_table_csv_cmd", { csvText, delimiter }, options);
+}
+
+export async function exportTableCsvCmd(
+    columns: any[],
+    rows: any[],
+    delimiter: string,
+    options?: InvokeOptions
+): Promise<{ csvText: string }> {
+    return await pyInvoke("export_table_csv_cmd", { columns, rows, delimiter }, options);
+}
+
+export async function exportTableMarkdownCmd(
+    columns: any[],
+    rows: any[],
+    options?: InvokeOptions
+): Promise<{ markdown: string }> {
+    return await pyInvoke("export_table_markdown_cmd", { columns, rows }, options);
+}
+
+// ─── Feature Flags ─────────────────────────────────────────────────────
+
+/**
+ * Fetches the merged feature flags from the Python backend.
+ * Returns a flat dict of flag_name → boolean.
+ */
+export async function getFeatureFlags(
+    options?: InvokeOptions
+): Promise<Record<string, boolean>> {
+    return await pyInvoke("get_feature_flags", {}, options);
+}
+

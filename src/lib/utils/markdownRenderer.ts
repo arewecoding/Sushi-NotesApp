@@ -65,15 +65,20 @@ function linkToHtml(
  */
 export function renderViewHtml(
     rawText: string,
-    notesList: Array<{ noteId: string; noteTitle: string }>
+    notesList: Array<{ noteId: string; noteTitle: string }>,
+    options?: { markdownTables?: boolean }
 ): string {
     if (!rawText.trim()) return "";
+    const enableTables = options?.markdownTables !== false;
 
     const lines = rawText.split("\n");
     const parts: string[] = [];
     let inCodeFence = false;
     let codeFenceLines: string[] = [];
     let codeFenceLang = "";
+
+    let inTable = false;
+    let tableLines: string[] = [];
 
     for (const line of lines) {
         const fenceMatch = line.match(/^```(\w*)\s*$/);
@@ -99,7 +104,21 @@ export function renderViewHtml(
         } else if (inCodeFence) {
             // Inside a fence — collect raw lines
             codeFenceLines.push(line);
+        } else if (enableTables && /^\s*\|.*\|\s*$/.test(line)) {
+            // Table row detection (only when markdown tables flag is on)
+            inTable = true;
+            tableLines.push(line);
         } else {
+            // Flush table if we were in one
+            if (inTable) {
+                const tableContent = tableLines.join("\n");
+                const html = marked.parse(tableContent) as string;
+                // Add a wrapper for styling if needed, but marked handles the table tags
+                parts.push(`<div class="md-table-wrapper" data-raw="${encodeURIComponent(tableContent)}">${html}</div>`);
+                inTable = false;
+                tableLines = [];
+            }
+
             // Normal line — check for indentation
             const html = renderLineHtml(line, notesList);
             const enc = encodeURIComponent(line);
@@ -131,6 +150,13 @@ export function renderViewHtml(
         parts.push(
             `<div class="md-code-fence"><pre><code>${codeContent}</code></pre></div>`
         );
+    }
+    
+    // Flush trailing table
+    if (inTable && tableLines.length > 0) {
+        const tableContent = tableLines.join("\n");
+        const html = marked.parse(tableContent) as string;
+        parts.push(`<div class="md-table-wrapper" data-raw="${encodeURIComponent(tableContent)}">${html}</div>`);
     }
 
     return parts.join("");

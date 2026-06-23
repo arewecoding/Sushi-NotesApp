@@ -1,6 +1,11 @@
 import type { DrawingEngine } from './engine';
 
-export type Tool = 'pen' | 'eraser' | 'highlighter' | 'marker' | 'cursor' | 'select' | 'text';
+export type Tool = 'pen' | 'eraser' | 'highlighter' | 'marker' | 'cursor' | 'select' | 'text' | 'text_select' | 'text_highlight';
+
+
+export type CanvasMode =
+  | { type: 'Infinite' }
+  | { type: 'Finite'; width: number; height: number };
 
 export type CanvasAction = 
   | { type: 'nudge'; dx: number; dy: number }
@@ -9,6 +14,8 @@ export type CanvasAction =
   | { type: 'duplicate' }
   | { type: 'undo' }
   | { type: 'redo' }
+  | { type: 'selectAll' }
+  | { type: 'fitToPage' }
   | { type: 'tool'; tool: Tool };
 
 export interface StrokeData {
@@ -19,6 +26,7 @@ export interface StrokeData {
   opacity: number;
   tool: Tool;
   aabb: [number, number, number, number];
+  metadata?: Record<string, any>;
 }
 
 export interface TextObjectData {
@@ -68,6 +76,7 @@ export interface RenderState {
   shiftHeld?: boolean;
   eraserRadius?: number;
   highlightedIds: Set<number>;
+  rawPointerScreen?: { x: number; y: number };
 
   // Selection
   selectionBounds: { x: number; y: number; w: number; h: number } | null;
@@ -80,6 +89,7 @@ export interface RenderState {
   } | null;
   selectedIds: Set<number>;
   marqueeRect: { x: number; y: number; w: number; h: number } | null;
+  hasImmovable?: boolean;
 
   baseDirty: boolean;
 
@@ -88,6 +98,9 @@ export interface RenderState {
   editingTextId: number | null;
 
   imageCache: Map<string, HTMLImageElement>;
+
+  // Page clipping for Finite mode — canvas-space dimensions
+  pageClip: { w: number; h: number } | null;
 }
 
 // ─── Notebook Types ─────────────────────────────────────────────────────────

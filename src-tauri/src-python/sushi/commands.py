@@ -49,12 +49,24 @@ from sushi.models import (
     SaveSettingsResponse,
     LogErrorPayload,
     FrontendLogPayload,
+    OpenPdfRequest,
+    RenderPdfPageRequest,
+    SavePdfAnnotationRequest,
+    LoadPdfAnnotationRequest,
+    ClosePdfRequest,
+    GetPageSizesRequest,
+    ParseCSVPayload,
+    ExportCSVPayload,
+    ExportMarkdownPayload,
     ok,
     err,
     SAVE_FAILED,
     CANVAS_NOT_FOUND,
     LOAD_FAILED,
     NOTE_NOT_FOUND,
+    PDF_NOT_FOUND,
+    PDF_RENDER_FAILED,
+    PDF_ANNOTATION_SAVE_FAILED,
     CreateCanvasFileRequest,
     OpenCanvasFileRequest,
     SaveCanvasFileRequest,
@@ -64,6 +76,7 @@ from sushi.models import (
     SaveCanvasBlockRequest,
     LoadCanvasBlockRequest,
 )
+from sushi.pdf_service import PDFService
 from sushi.logger import sys_log, LogSource, LogLevel
 
 log = structlog.get_logger(__name__)
@@ -151,6 +164,18 @@ def _dict_to_camel(d: Dict[str, Any]) -> Dict[str, Any]:
 
 
 @commands.command()
+async def get_feature_flags() -> Dict[str, Any]:
+    """Returns the merged feature flags (defaults + user overrides)."""
+    try:
+        from sushi.flags import get_all_flags
+
+        return get_all_flags()
+    except Exception as e:
+        sys_log.log(LogSource.API, LogLevel.ERROR, f"get_feature_flags failed: {e}")
+        raise
+
+
+@commands.command()
 async def get_directory_contents(
     body: GetDirectoryRequest, app_handle: AppHandle
 ) -> DirectoryContents:
@@ -181,6 +206,20 @@ async def get_directory_contents(
             for c in contents.get("canvas_files", [])
         ]
 
+
+        # Discover PDF files directly from filesystem (no DB indexing needed)
+        from pathlib import Path as _P
+        target_dir = _P(target_path)
+        if target_dir.is_dir():
+            for pdf_file in sorted(target_dir.glob("*.pdf")):
+                canvas_files.append(
+                    CanvasFileItem(
+                        file_id=str(pdf_file.resolve()),
+                        title=pdf_file.stem,
+                        file_type="pdf",
+                        file_path=str(pdf_file.resolve()),
+                    )
+                )
         sys_log.log(
             LogSource.API,
             LogLevel.DEBUG,
@@ -966,3 +1005,278 @@ async def load_canvas_block_cmd(
     except Exception as e:
         log.error("canvas_block_load_failed", error=str(e), note_id=body.note_id)
         return err(LOAD_FAILED, str(e))
+
+
+# ==========================================
+# Table Block Commands
+# ==========================================
+
+
+@commands.command()
+async def parse_table_csv_cmd(
+    body: ParseCSVPayload, app_handle: AppHandle
+) -> dict:
+    """Parse CSV text into TableBlock rows and columns using csv module."""
+    import csv
+    import io
+    import uuid
+    try:
+        if not body.csv_text.strip():
+            return err("EMPTY_INPUT", "CSV text cannot be empty.")
+            
+        reader = csv.reader(io.StringIO(body.csv_text), delimiter=body.delimiter)
+        raw_rows = list(reader)
+        
+        if not raw_rows:
+            return err("EMPTY_INPUT", "No rows found in CSV.")
+            
+        first_row = raw_rows[0]
+        has_numeric = any(cell.strip().replace('.', '', 1).isdigit() and cell.strip() != '' for cell in first_row)
+        
+        if has_numeric:
+            header_labels = [f"Column {i+1}" for i in range(len(first_row))]
+            data_rows = raw_rows
+        else:
+            header_labels = first_row
+            data_rows = raw_rows[1:]
+            
+        cols = []
+        for label in header_labels:
+            cols.append({
+                "id": str(uuid.uuid4()),
+                "header": label,
+                "width": 120,
+                "align": "left",
+                "type": "text",
+                "options": []
+            })
+            
+        rows = []
+        for raw_row in data_rows:
+            padded_row = raw_row + [""] * max(0, len(cols) - len(raw_row))
+            trimmed_row = padded_row[:len(cols)]
+            
+            cells = {}
+            for col, cell_val in zip(cols, trimmed_row):
+                cells[col["id"]] = {"value": cell_val, "raw": cell_val, "checked": False, "tags": []}
+            
+            rows.append({
+                "id": str(uuid.uuid4()),
+                "cells": cells,
+                "height": "comfortable"
+            })
+            
+        return ok({"columns": cols, "rows": rows})
+    except Exception as e:
+        log.error("parse_table_csv_failed", error=str(e))
+        return err("PARSE_FAILED", str(e))
+
+
+@commands.command()
+async def export_table_csv_cmd(
+    body: ExportCSVPayload, app_handle: AppHandle
+) -> dict:
+    import csv
+    import io
+    try:
+        output = io.StringIO()
+        writer = csv.writer(output, delimiter=body.delimiter, lineterminator='\n')
+        
+        headers = [c.get("header", "") for c in body.columns]
+        writer.writerow(headers)
+        
+        for row in body.rows:
+            cells = row.get("cells", {})
+            out_row = []
+            for c in body.columns:
+                cell = cells.get(c.get("id"), {})
+                ctype = c.get("type", "text")
+                if ctype == "checkbox":
+                    out_row.append("true" if cell.get("checked", False) else "false")
+                else:
+                    out_row.append(str(cell.get("value", "")))
+            writer.writerow(out_row)
+            
+        return ok({"csv_text": output.getvalue()})
+    except Exception as e:
+        log.error("export_table_csv_failed", error=str(e))
+        return err("EXPORT_FAILED", str(e))
+
+
+@commands.command()
+async def export_table_markdown_cmd(
+    body: ExportMarkdownPayload, app_handle: AppHandle
+) -> dict:
+    try:
+        headers = []
+        align_map = {}
+        for c in body.columns:
+            header_text = c.get("header", "")
+            headers.append(header_text)
+            align_map[c.get("id")] = c.get("align", "left")
+            
+        grid = [headers]
+        for row in body.rows:
+            cells = row.get("cells", {})
+            row_data = []
+            for c in body.columns:
+                cell = cells.get(c.get("id"), {})
+                ctype = c.get("type", "text")
+                if ctype == "checkbox":
+                    v = "☑" if cell.get("checked", False) else "☐"
+                if ctype == "select":
+                    v = cell.get("value", "")
+                else:
+                    v = str(cell.get("value", ""))
+                row_data.append(v)
+            grid.append(row_data)
+        
+        # Calculate column widths
+        col_widths = [0] * len(body.columns)
+        for row_idx, row_data in enumerate(grid):
+            for i, cell_val in enumerate(row_data):
+                col_widths[i] = max(col_widths[i], len(cell_val))
+                
+        def pad(text, width, align="left"):
+            if align == "right":
+                return text.rjust(width)
+            elif align == "center":
+                return text.center(width)
+            else:
+                return text.ljust(width)
+                
+        md_lines = []
+        header_line = "| " + " | ".join(pad(headers[i], col_widths[i], "center") for i in range(len(headers))) + " |"
+        md_lines.append(header_line)
+        
+        # Separator line
+        sep_parts = []
+        for i, c in enumerate(body.columns):
+            w = max(3, col_widths[i])
+            a = c.get("align", "left")
+            if a == "center":
+                sep_parts.append(":" + "-" * w + ":")
+            elif a == "right":
+                sep_parts.append("-" * (w + 1) + ":")
+            else:
+                sep_parts.append(":" + "-" * (w + 1))
+        md_lines.append("|" + "|".join(sep_parts) + "|")
+        
+        for row_data in grid[1:]:
+            padded_cells = [pad(row_data[i], col_widths[i], align_map[body.columns[i].get("id")]) for i in range(len(row_data))]
+            md_lines.append("| " + " | ".join(padded_cells) + " |")
+            
+        return ok({"markdown": "\\n".join(md_lines) + "\\n"})
+    except Exception as e:
+        log.error("export_table_markdown_failed", error=str(e))
+        return err("EXPORT_FAILED", str(e))
+
+@commands.command()
+async def exit_app_cmd() -> dict:
+    import sys
+    sys.exit(0)
+
+
+# ==========================================
+# PDF Commands
+# ==========================================
+
+
+@commands.command()
+async def open_pdf_cmd(
+    body: OpenPdfRequest, app_handle: AppHandle
+) -> dict:
+    """Open a PDF file for annotation and return metadata."""
+    try:
+        pdf_service: PDFService = Manager.state(app_handle, PDFService)
+        result = pdf_service.open_pdf(body.path)
+        return ok(result)
+    except FileNotFoundError as e:
+        log.error("open_pdf_file_not_found", error=str(e), path=body.path)
+        return err(PDF_NOT_FOUND, str(e))
+    except Exception as e:
+        log.error("open_pdf_failed", error=str(e), path=body.path)
+        return err(LOAD_FAILED, str(e))
+
+
+@commands.command()
+async def render_pdf_page_cmd(
+    body: RenderPdfPageRequest, app_handle: AppHandle
+) -> dict:
+    """Render a specific page of an open PDF."""
+    try:
+        pdf_service: PDFService = Manager.state(app_handle, PDFService)
+        result = pdf_service.render_page(body.pdf_id, body.page_num)
+        return ok(result)
+    except KeyError as e:
+        log.error("render_pdf_not_open", error=str(e), pdf_id=body.pdf_id)
+        return err(PDF_NOT_FOUND, str(e))
+    except IndexError as e:
+        log.error("render_pdf_page_out_of_range", error=str(e), pdf_id=body.pdf_id, page_num=body.page_num)
+        return err(PDF_RENDER_FAILED, str(e))
+    except Exception as e:
+        log.error("render_pdf_page_failed", error=str(e), pdf_id=body.pdf_id)
+        return err(PDF_RENDER_FAILED, str(e))
+
+
+@commands.command()
+async def save_pdf_annotation_cmd(
+    body: SavePdfAnnotationRequest, app_handle: AppHandle
+) -> dict:
+    """Save annotation data for a specific PDF page."""
+    log.info("save_annotation_called", pdf_id=body.pdf_id, page_num=body.page_num)
+    try:
+        pdf_service: PDFService = Manager.state(app_handle, PDFService)
+        pdf_service.save_annotation(body.pdf_id, body.page_num, body.annotation_data)
+        return ok({})
+    except KeyError as e:
+        log.error("save_annotation_pdf_not_open", error=str(e), pdf_id=body.pdf_id)
+        return err(PDF_NOT_FOUND, str(e))
+    except Exception as e:
+        log.error("save_annotation_failed", error=str(e), pdf_id=body.pdf_id)
+        return err(PDF_ANNOTATION_SAVE_FAILED, str(e))
+
+
+@commands.command()
+async def load_pdf_annotation_cmd(
+    body: LoadPdfAnnotationRequest, app_handle: AppHandle
+) -> dict:
+    """Load annotation data for a specific PDF page."""
+    try:
+        pdf_service: PDFService = Manager.state(app_handle, PDFService)
+        data = pdf_service.load_annotation(body.pdf_id, body.page_num)
+        return ok({"annotation_data": data})
+    except Exception as e:
+        log.error("load_annotation_failed", error=str(e), pdf_id=body.pdf_id)
+        return err(LOAD_FAILED, str(e))
+
+
+@commands.command()
+async def close_pdf_cmd(
+    body: ClosePdfRequest, app_handle: AppHandle
+) -> dict:
+    """Close an open PDF and free resources."""
+    try:
+        pdf_service: PDFService = Manager.state(app_handle, PDFService)
+        pdf_service.close_pdf(body.pdf_id)
+        return ok({})
+    except Exception as e:
+        log.error("close_pdf_failed", error=str(e), pdf_id=body.pdf_id)
+        return err(LOAD_FAILED, str(e))
+
+
+@commands.command()
+async def get_pdf_page_sizes_cmd(
+    body: GetPageSizesRequest, app_handle: AppHandle
+) -> dict:
+    """Return all page dimensions in PDF points without rendering."""
+    try:
+        pdf_service: PDFService = Manager.state(app_handle, PDFService)
+        sizes = pdf_service.get_page_sizes(body.pdf_id)
+        return ok({"sizes": sizes})
+    except KeyError as e:
+        log.error("get_page_sizes_not_open", error=str(e), pdf_id=body.pdf_id)
+        return err(PDF_NOT_FOUND, str(e))
+    except Exception as e:
+        log.error("get_page_sizes_failed", error=str(e), pdf_id=body.pdf_id)
+        return err(PDF_NOT_FOUND, str(e))

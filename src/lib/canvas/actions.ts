@@ -1,5 +1,5 @@
 import type { DrawingEngine } from './engine';
-import type { Tool } from './types';
+import type { Tool, RenderState } from './types';
 import type { SelectionHandler } from './tools/SelectionHandler';
 import type { TextEditorHandler } from './tools/TextEditorHandler';
 import { getStrokeConfig, saveStrokeConfig } from './client/canvas';
@@ -15,6 +15,7 @@ export interface ActionContext {
   activeTextStyle: { fontFamily: string; fontSize: number; fontWeight: number; fontStyle: string; color: string };
   updateTextStyle: (style: Partial<ActionContext['activeTextStyle']>) => void;
   getSize: () => number;
+  getOpacity: () => number;
   requestRedraw: (baseLayer?: boolean) => void;
   updateHistory: () => void;
   syncState: () => void;
@@ -177,6 +178,12 @@ export function handlePointerMove(
   if (tool === 'select') {
     if (selectionHandler.onPointerMove(pt.x, pt.y, ctx.viewport, false, pt.shiftKey)) {
       syncState();
+      const mode = selectionHandler.getState().mode;
+      if (mode === 'dragging' || mode === 'resizing' || mode === 'rotating') {
+        requestRedraw(true);
+      } else {
+        requestRedraw();
+      }
     }
     return;
   }
@@ -202,7 +209,9 @@ export function handlePointerMove(
   // Drawing
   let outline: Float64Array | null = null;
   for (const c of coalesced) {
-    outline = engine.continueStroke(c.x, c.y, c.pressure, c.timestamp, !!c.shiftKey);
+    if (!c.isOutOfBounds) {
+      outline = engine.continueStroke(c.x, c.y, c.pressure, c.timestamp, !!c.shiftKey);
+    }
   }
   setActiveOutline(outline);
   if (ctx.setShiftHeld) ctx.setShiftHeld(!!pt.shiftKey);
@@ -332,15 +341,16 @@ export async function handleDeviceChanged(ctx: ActionContext, pointerType: strin
 }
 
 export interface ActionStateParams {
-   tool: Tool;
-   color: string;
-   size: number;
-   renderState: any; 
+  tool: Tool;
+  color: string;
+  size: number;
+  opacity?: number;
+  renderState: RenderState;
 }
 
 export function handleToolChange(ctx: ActionContext, params: ActionStateParams) {
-    const { tool, color, size, renderState } = params;
-    const { engine, textHandler, syncState, requestRedraw, updateHistory } = getBindings(ctx);
+  const { tool, color, size, opacity, renderState } = params;
+  const { engine, textHandler, syncState, requestRedraw, updateHistory } = getBindings(ctx);
     
     if (renderState && renderState.activeTool === 'select' && tool !== 'select') {
       engine.clearSelection();
@@ -369,6 +379,7 @@ export function handleToolChange(ctx: ActionContext, params: ActionStateParams) 
 }
 
 let preDragColorState: string | null = null;
+let preDragOpacityState: string | null = null;
 
 import type { CanvasAction } from './types';
 
@@ -403,6 +414,16 @@ export function dispatchAction(ctx: ActionContext, action: string | CanvasAction
          if (tool === 'select') {
            if (selectionHandler.onNudge(action.dx, action.dy)) {
              updateHistory();
+             syncState();
+             requestRedraw(true);
+           }
+         }
+       } else if (action.type === 'selectAll') {
+         if (tool === 'select') {
+           const objs = engine.getAllObjects();
+           if (objs && Array.isArray(objs)) {
+             const ids = objs.map((o: any) => o.id);
+             engine.setSelection(ids);
              syncState();
              requestRedraw(true);
            }
@@ -475,7 +496,28 @@ export function dispatchAction(ctx: ActionContext, action: string | CanvasAction
         preDragColorState = null;
         updateHistory();
         syncState();
+      }
+    } else if (action.startsWith('opacity:preview:')) {
+      const parts = action.split(':');
+      const previewOpacity = parseFloat(parts.slice(2).join(':'));
+      if (textHandler.getState().editingTextId !== null) {
+          // No opacity preview for text mid-edit right now since UI hides during edit.
+      } else if (tool === 'select' && engine.getSelectedIds().length > 0) {
+        if (!preDragOpacityState) preDragOpacityState = engine.getSelectedOpacitiesJson();
+        engine.setSelectedOpacityPreview(previewOpacity);
         requestRedraw(true);
+      }
+    } else if (action.startsWith('opacity:commit:')) {
+      const parts = action.split(':');
+      const commitOpacity = parseFloat(parts.slice(2).join(':'));
+      if (textHandler.getState().editingTextId !== null) {
+          ctx.updateTextStyle({ color: '' }); // stub if text had opacity
+      } else if (tool === 'select' && engine.getSelectedIds().length > 0) {
+        if (!preDragOpacityState) preDragOpacityState = engine.getSelectedOpacitiesJson();
+        engine.commitOpacityChange(preDragOpacityState, commitOpacity);
+        preDragOpacityState = null;
+        updateHistory();
+        syncState();
       }
     } else if (action.startsWith('textstyle:')) {
       const styleJson = action.substring('textstyle:'.length);

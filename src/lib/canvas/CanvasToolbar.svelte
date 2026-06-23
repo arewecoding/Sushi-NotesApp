@@ -15,6 +15,7 @@
     Eraser,
     MousePointer2,
     Type,
+    TextCursor,
     Move,
     Undo2,
     Redo2,
@@ -33,19 +34,22 @@
   export let selectedColor: string | null = null;
   export let activeTextStyle: any = { fontFamily: DEFAULTS.FONT_FAMILY, fontSize: DEFAULTS.FONT_SIZE, fontWeight: DEFAULTS.FONT_WEIGHT, fontStyle: DEFAULTS.FONT_STYLE, color: DEFAULTS.COLOR };
   export let bgConfig: BackgroundConfig;
+  export let disableBackgrounds: boolean = false;
 
   let showBgMenu = false;
 
   const dispatch = createEventDispatcher<{ action: string }>();
 
   const toolDefs: { id: Tool; icon: any; label: string }[] = [
+    { id: 'cursor',      icon: Move,          label: 'Pan' },
+    { id: 'select',      icon: MousePointer2, label: 'Select' },
+    { id: 'text_select', icon: TextCursor,    label: 'Text Select' },
+    { id: 'text_highlight', icon: Highlighter, label: 'Text Highlight' },
     { id: 'pen',         icon: Pen,           label: 'Pen' },
     { id: 'highlighter', icon: Highlighter,   label: 'Highlighter' },
     { id: 'marker',      icon: PaintBucket,   label: 'Marker' },
-    { id: 'eraser',      icon: Eraser,        label: 'Eraser' },
-    { id: 'select',      icon: MousePointer2, label: 'Select' },
     { id: 'text',        icon: Type,          label: 'Text' },
-    { id: 'cursor',      icon: Move,          label: 'Pan' },
+    { id: 'eraser',      icon: Eraser,        label: 'Eraser' },
   ];
 
   const colors = ['#1a1a1a', '#e53935', '#43a047', '#1e88e5', '#fdd835', '#ff9800', '#9c27b0', '#ffffff'];
@@ -197,6 +201,7 @@
   <div class="divider"></div>
 
   <!-- Background Pattern -->
+  {#if !disableBackgrounds}
   <div class="tool-group relative">
     <button
       class="tool-btn"
@@ -238,6 +243,7 @@
   </div>
 
   <div class="divider"></div>
+  {/if}
 
   <!-- Undo / Redo -->
   <div class="tool-group">

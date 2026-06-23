@@ -14,7 +14,7 @@
     Settings,
     LayoutGrid,
   } from "lucide-svelte";
-  import { activeMainTab } from "$lib/stores/layoutStore";
+  import { activeMainTab, isLeftPanelOpen } from "$lib/stores/layoutStore";
   import { activeNoteId, activeNoteContent } from "$lib/stores/notesStore";
   import { openSettings } from "$lib/stores/settingsStore";
 
@@ -47,7 +47,7 @@
     <button
       class="p-2 {$activeMainTab === 'notes' ? 'text-neutral-100 bg-neutral-800' : 'text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800'} rounded-md transition-colors cursor-pointer"
       title="Notes"
-      onclick={() => ($activeMainTab = 'notes')}
+      onclick={() => { $activeMainTab = 'notes'; if (!$isLeftPanelOpen) $isLeftPanelOpen = true; }}
     >
       <FileText size={20} />
     </button>

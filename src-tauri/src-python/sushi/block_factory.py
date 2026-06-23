@@ -114,6 +114,11 @@ class CanvasBlock(BlockFactory):
             "data": {
                 "canvas_ref": f"{canvas_res.resource_id}.jcanvas",
                 "thumbnail_ref": None,
+                "page_size": {
+                    "preset": "DEFAULT",
+                    "width": 612.4,
+                    "height": 320.0,
+                },
                 "last_viewport": {
                     "offset_x": 0.0,
                     "offset_y": 0.0,
@@ -129,6 +134,62 @@ class CanvasBlock(BlockFactory):
             resource_manager.delete_resources_for_block(block_id)
 
 
+class TableBlock(BlockFactory):
+    @classmethod
+    def create(cls, note_id: str, resource_manager: ResourceManager, note_dir: Path, **kwargs) -> Dict:
+        col1_id = str(uuid.uuid4())
+        col2_id = str(uuid.uuid4())
+        col3_id = str(uuid.uuid4())
+
+        def empty_cell():
+            return {"value": "", "raw": "", "checked": False, "tags": []}
+
+        def empty_row():
+            row_id = str(uuid.uuid4())
+            return {
+                "id": row_id,
+                "cells": {
+                    col1_id: empty_cell(),
+                    col2_id: empty_cell(),
+                    col3_id: empty_cell(),
+                },
+                "height": "comfortable"
+            }
+
+        return {
+            "block_id": str(uuid.uuid4()),
+            "type": "table",
+            "data": {
+                "columns": [
+                    {"id": col1_id, "header": "Item",     "width": 160, "align": "left", "type": "text", "options": []},
+                    {"id": col2_id, "header": "Column 2", "width": 120, "align": "left", "type": "text", "options": []},
+                    {"id": col3_id, "header": "Column 3", "width": 120, "align": "left", "type": "text", "options": []},
+                ],
+                "rows": [empty_row(), empty_row()],
+                "has_header_row": True,
+                "has_header_col": False,
+                "stripe_rows": True,
+                "row_height": "comfortable",
+                "caption": ""
+            },
+            "version": "1.0",
+            "tags": [],
+            "backlinks": []
+        }
+
+    @classmethod
+    def validate(cls, block_data: Dict) -> bool:
+        d = block_data.get("data", {})
+        return (
+            isinstance(d.get("columns"), list) and
+            isinstance(d.get("rows"), list)
+        )
+
+    @classmethod
+    def on_delete(cls, block_data: Dict, resource_manager: ResourceManager) -> None:
+        pass  # No resources to clean up — data is inline in the .jnote
+
+
 class UnifiedBlockFactory:
     """Unified access point for all block creation requests."""
     
@@ -139,6 +200,7 @@ class UnifiedBlockFactory:
         "image": ImageBlock,
         "latex": LatexBlock,
         "canvas": CanvasBlock,
+        "table": TableBlock,
     }
     
     @classmethod

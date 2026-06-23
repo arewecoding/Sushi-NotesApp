@@ -27,8 +27,15 @@ export function setupShortcuts(engine: DrawingEngine, onAction: (action: CustomE
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
       e.preventDefault();
       onAction(new CustomEvent('action', { detail: { type: 'duplicate' } }));
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      onAction(new CustomEvent('action', { detail: { type: 'selectAll' } }));
+    } else if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+      e.preventDefault();
+      onAction(new CustomEvent('action', { detail: { type: 'fitToPage' } }));
     } else if (e.key.startsWith('Arrow')) {
-      const step = e.shiftKey ? 10 : 1;
+      // Speed up on long hold (repeat) or shift
+      const step = e.shiftKey ? 10 : (e.repeat ? 10 : 1);
       if (e.key === 'ArrowUp') onAction(new CustomEvent('action', { detail: { type: 'nudge', dx: 0, dy: -step } }));
       else if (e.key === 'ArrowDown') onAction(new CustomEvent('action', { detail: { type: 'nudge', dx: 0, dy: step } }));
       else if (e.key === 'ArrowLeft') onAction(new CustomEvent('action', { detail: { type: 'nudge', dx: -step, dy: 0 } }));

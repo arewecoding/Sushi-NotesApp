@@ -7,6 +7,7 @@
         Loader2,
         PenLine,
         BookOpen,
+        FileType,
     } from "lucide-svelte";
     import {
         getDirectoryContents,
@@ -676,6 +677,8 @@
                     >
                         {#if cf.fileType === "jcanvas"}
                             <PenLine size={14} class="flex-shrink-0 text-orange-500/70" />
+                        {:else if cf.fileType === "pdf"}
+                            <FileType size={14} class="flex-shrink-0 text-red-500/70" />
                         {:else}
                             <BookOpen size={14} class="flex-shrink-0 text-indigo-500/70" />
                         {/if}

@@ -149,6 +149,8 @@
         cursor: pointer;
         border-radius: 8px;
         border: 1px solid transparent;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
         transition:
             border-color 0.15s,
             background 0.15s;
@@ -215,6 +217,8 @@
         text-align: center;
         border-top: 1px solid rgba(249, 115, 22, 0.15);
         min-height: 48px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
     }
     :global(.latex-preview .katex-display) {
         margin: 0;

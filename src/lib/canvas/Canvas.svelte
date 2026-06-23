@@ -12,13 +12,23 @@
   export let tool: Tool = 'pen';
   export let color: string = '#000000';
   export let size: number = 4;
+  export let opacity: number = 1.0;
   let canUndo: boolean = false;
   let canRedo: boolean = false;
   export let selectedColor: string | null = null;
+  export let selectedOpacity: number | null = null;
   export let textFontSize: number = DEFAULTS.FONT_SIZE;
   export let canvasFilePath: string | null = null;
   export let initialData: Record<string, any> | null = null;
   export let onEngineReady: ((engine: any) => void) | null = null;
+  export let pageMargin: number = 40;
+
+  let isCanvasReady = false;
+  export async function waitReady() {
+    while (!isCanvasReady) {
+      await new Promise(r => setTimeout(r, 10));
+    }
+  }
 
   const dispatch = createEventDispatcher<{
     historychange: { canUndo: boolean, canRedo: boolean };
@@ -28,6 +38,9 @@
   let bgCanvas: HTMLCanvasElement;
   let bgCtx: CanvasRenderingContext2D | null = null;
   export let bgConfig: BackgroundConfig = { type: 'none', color: '#d0d0d0', spacing: 20 };
+  export let transparentBackground: boolean = false;
+  export let disableWheel: boolean = false; // Phase 13.5: pass true when PDFViewer manages scroll
+  export let disableShortcuts: boolean = false;
 
   let baseCanvas: HTMLCanvasElement;
   let activeCanvas: HTMLCanvasElement;
@@ -103,7 +116,14 @@
 
   // Track the reactive props and apply them to engine when they change
   $: if (engine && renderState) {
-    handleToolChange(actionCtx, { tool, color, size, renderState });
+    handleToolChange(actionCtx, { tool, color, size, opacity, renderState });
+    engine.setColor(color);
+    engine.setSize(size);
+  }
+
+  // Sync margin config to engine (e.g., 0 for blocks, 40 for infinite canvas default)
+  $: if (engine && pageMargin !== undefined) {
+    engine.setScreenMargin(pageMargin);
   }
 
   $: if (textHandler && currentViewport && textHandler.getState().editingTextId !== null) {
@@ -114,6 +134,10 @@
   onMount(async () => {
     console.log(`[Canvas] onMount fired. baseCanvas dimensions: ${baseCanvas?.width}x${baseCanvas?.height}, container: ${baseCanvas?.parentElement?.getBoundingClientRect().width}x${baseCanvas?.parentElement?.getBoundingClientRect().height}`);
     engine = await DrawingEngine.create();
+    if (pageMargin !== undefined) {
+      engine.setScreenMargin(pageMargin);
+    }
+    
     if (onEngineReady) onEngineReady(engine);
     
     if (initialData) {
@@ -154,6 +178,7 @@
     engine.setTool(tool);
     engine.setColor(color);
     engine.setSize(size);
+    // Notice: opacity is tracked by `Toolbar.svelte` but injected per action/tool if needed.
     
     renderState = {
       baseCtx: baseCanvas.getContext('2d')!,
@@ -175,13 +200,18 @@
       selectedTextId: -1,
       editingTextId: null,
       imageCache: new Map(),
+      pageClip: null,
     };
 
-    cleanupShortcuts = setupShortcuts(engine, doAction);
+    if (!disableShortcuts) {
+      cleanupShortcuts = setupShortcuts(engine, doAction);
+    }
 
     setupDPR();
     startRenderLoop();
     setupResizeObserver();
+    
+    isCanvasReady = true;
   });
 
   let resizeObserver: ResizeObserver | null = null;
@@ -207,6 +237,14 @@
       bgCanvas.height = rect.height * dpr;
       if (bgCtx) renderBackground(bgConfig, currentViewport);
     }
+    // Inform the engine of the screen size in CSS pixels for viewport clamping.
+    // The engine viewport operates in CSS-pixel space; DPR is applied only at
+    // the rendering boundary (setTransform in renderBaseLayer, manual scaling
+    // in renderBackground). This keeps pan/zoom deltas (which arrive in CSS px)
+    // consistent with fitToPage / clampViewport calculations.
+    if (engine) {
+      engine.setScreenSize(rect.width, rect.height);
+    }
     markDirty(true);
   }
 
@@ -219,7 +257,7 @@
     resizeObserver.observe(baseCanvas);
   }
 
-  function forceRender() {
+  export function forceRender() {
     if (isDirty && renderState) {
       const boundsUpdates = renderFrame(renderState, currentViewport);
       let boundsChanged = false;
@@ -238,6 +276,18 @@
       }
       isDirty = false;
     }
+  }
+
+  export function syncState() {
+    if (actionCtx) {
+        actionCtx.syncState();
+    }
+    // Re-read the engine viewport so strokes render at the correct position
+    // after external callers (e.g. PDFViewer.applyZoom) mutate the engine directly.
+    if (engine) {
+        currentViewport = engine.getViewport();
+    }
+    markDirty(true);
   }
 
   function startRenderLoop() {
@@ -272,6 +322,7 @@
       if (style.color) color = style.color;
     },
     getSize: () => size,
+    getOpacity: () => opacity,
     requestRedraw: (baseLayer?: boolean) => markDirty(baseLayer),
     updateHistory: () => updateHistoryState(),
     syncState: () => {
@@ -299,6 +350,11 @@
     if (!engine || !renderState) return;
     renderState.objects = engine.getAllObjects();
     renderState.selectedTextId = engine.getSelectedTextId();
+    // Keep active-stroke preview state in sync with current tool/color
+    renderState.activeColor = color;
+    renderState.activeOpacity = tool === 'highlighter' ? 0.5 : 1.0;
+    renderState.activeTool = tool;
+    renderState.eraserRadius = size;
   }
 
   function updateSelectionRenderState() {
@@ -311,6 +367,8 @@
       ? { x: b[0], y: b[1], w: b[2] - b[0], h: b[3] - b[1] }
       : null;
     selectedColor = rawIds.length > 0 ? (engine.getSelectedColor() ?? 'mixed') : null;
+    selectedOpacity = rawIds.length > 0 ? engine.getSelectedOpacity() : null;
+    renderState.hasImmovable = rawIds.length > 0 ? engine.anySelectedImmovable() : false;
     
     if (selectionHandler) {
       const st = selectionHandler.getState();
@@ -369,7 +427,8 @@
 
     if (tool === 'cursor') return;
     
-    const pt = normalizePointerEvent(e, activeCanvas, engine.getViewport());
+    const pt = normalizePointerEvent(e, activeCanvas, engine.getViewport(), renderState?.pageClip);
+    if (!pt) return;
     
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     handlePointerDown(actionCtx, pt, e.ctrlKey || e.metaKey || e.shiftKey);
@@ -418,8 +477,8 @@
     }
 
     isPanning = false;
-    const coalesced = getCoalescedPoints(e, activeCanvas, engine.getViewport());
-    const pt = normalizePointerEvent(e, activeCanvas, engine.getViewport());
+    const coalesced = getCoalescedPoints(e, activeCanvas, engine.getViewport(), renderState?.pageClip);
+    const pt = normalizePointerEvent(e, activeCanvas, engine.getViewport(), renderState?.pageClip);
     handlePointerMove(actionCtx, pt, coalesced, e.buttons);
   }
 
@@ -445,8 +504,10 @@
     isPanning = false;
 
     if (!gestureHandler.shouldIgnore() && !wasGesture && tool !== 'cursor') {
-        const pt = normalizePointerEvent(e, activeCanvas, engine.getViewport());
-        handlePointerUp(actionCtx, pt);
+        const pt = normalizePointerEvent(e, activeCanvas, engine.getViewport(), renderState?.pageClip);
+        if (pt) {
+            handlePointerUp(actionCtx, pt);
+        }
     }
   }
   
@@ -470,6 +531,30 @@
     }
     stylusActive = false;
 
+    gestureHandler.onPointerCancel(e);
+
+    if (usingTemporaryTool && previousTool !== null) {
+        tool = previousTool as Tool;
+        previousTool = null;
+        usingTemporaryTool = false;
+    }
+    usingTemporaryTool = false;
+
+    actionCtx.syncState();
+    markDirty(true);
+  }
+
+  function handleWindowBlur() {
+    engine?.cancelStroke();
+
+    if (stylusDeactivateTimer !== null) {
+        clearTimeout(stylusDeactivateTimer);
+        stylusDeactivateTimer = null;
+    }
+    stylusActive = false;
+
+    gestureHandler.reset();
+
     if (usingTemporaryTool && previousTool !== null) {
         tool = previousTool as Tool;
         previousTool = null;
@@ -483,7 +568,8 @@
 
   function onDoubleClick(e: MouseEvent) {
     if (!engine || !renderState || tool !== 'select') return;
-    const pt = normalizePointerEvent(e as any, activeCanvas, currentViewport);
+    const pt = normalizePointerEvent(e as any, activeCanvas, currentViewport, renderState?.pageClip);
+    if (!pt) return;
 
     const hitId = engine.hitTestTextPoint(pt.x, pt.y);
     if (hitId >= 0) {
@@ -802,6 +888,7 @@
   }
 
   function onWheel(e: WheelEvent) {
+    if (disableWheel) return;
     if (!engine || !renderState) return;
     currentViewport = gestureHandler.onWheel(e, baseCanvas.getBoundingClientRect());
     markDirty(true);
@@ -824,6 +911,49 @@
   // The block above only fires on reference changes; this one fires on property mutations.
   $: bgConfig && bgCtx && void [bgConfig.spacing, bgConfig.type, bgConfig.color] && renderBackground(bgConfig, currentViewport);
 
+  // ─── Phase B Bounded Canvas (Exports) ──────────────────────────────
+
+  export function setModeFinite(width: number, height: number): void {
+    if (!engine) return;
+    engine.setModeFinite(width, height);
+    if (renderState) {
+        renderState.pageClip = { w: width, h: height };
+    }
+    currentViewport = engine.getViewport();
+    markDirty(true);
+    if (bgCtx) renderBackground(bgConfig, currentViewport);
+  }
+
+  export function fitToPage(): void {
+    if (!engine || !baseCanvas) return;
+    const rect = baseCanvas.getBoundingClientRect();
+    // CSS-pixel dimensions — consistent with pan/zoom coordinate space
+    engine.fitToPage(rect.width, rect.height);
+    currentViewport = engine.getViewport();
+    markDirty(true);
+    if (bgCtx) renderBackground(bgConfig, currentViewport);
+  }
+
+  export function setViewport(offsetX: number, offsetY: number, scale: number): void {
+    if (!engine) return;
+    engine.setViewport(offsetX, offsetY, scale);
+    currentViewport = engine.getViewport();
+    markDirty(true);
+    if (bgCtx) renderBackground(bgConfig, currentViewport);
+  }
+
+  export function clampViewport(): void {
+    if (!engine || !baseCanvas) return;
+    const rect = baseCanvas.getBoundingClientRect();
+    // CSS-pixel dimensions — consistent with pan/zoom coordinate space
+    engine.clampViewport(rect.width, rect.height);
+    currentViewport = engine.getViewport();
+    markDirty(true);
+    if (bgCtx) renderBackground(bgConfig, currentViewport);
+  }
+
+  // ───────────────────────────────────────────────────────────────────
+
   export function updateBackground(newConfig: BackgroundConfig) {
     bgConfig = newConfig; // Svelte binding changes this, and the reactive block above catches it
   }
@@ -832,24 +962,46 @@
     if (!bgCtx || !bgCanvas) return;
     const w = bgCanvas.width;
     const h = bgCanvas.height;
+    const dpr = window.devicePixelRatio ?? 1;
     
     if (w === 0 || h === 0) return;
     
     // Clear the context before re-filling
     bgCtx.clearRect(0, 0, w, h);
     
-    // Fill the background layer with the original baseline canvas color
-    // so dark mode doesn't shine a black void through the canvases!
-    bgCtx.fillStyle = RENDER.CANVAS_BACKGROUND;
-    bgCtx.fillRect(0, 0, w, h);
+    if (!transparentBackground) {
+      // Fill the background layer with the original baseline canvas color
+      bgCtx.fillStyle = RENDER.CANVAS_BACKGROUND;
+      bgCtx.fillRect(0, 0, w, h);
+    }
+
+    // Viewport values are in CSS-pixel space; scale them to the physical-pixel
+    // canvas coordinate system so the background aligns perfectly with the
+    // stroke layer (which applies dpr via setTransform in renderBaseLayer).
+    const screenScale = viewport[2] * dpr;  // combined viewport+DPR scale
+    const tx = viewport[0] * dpr;
+    const ty = viewport[1] * dpr;
+    // Keep raw CSS scale for spacing threshold checks (DPR doesn't affect visual density)
+    const scale = screenScale;
+
+    // ── Page boundary rendering (Finite mode only) ───────────────────────
+    const pageW = engine?.getPageWidth();
+    const pageH = engine?.getPageHeight();
+    const isFiniteMode = pageW != null && pageH != null && pageW > 0 && pageH > 0;
+
+    // Update renderState pageClip for stroke clipping in renderer.ts
+    if (renderState) {
+      renderState.pageClip = isFiniteMode ? { w: pageW as number, h: pageH as number } : null;
+    }
+
+    if (isFiniteMode) {
+      // tx, ty, and scale are all already DPR-scaled
+      renderPageBoundary(bgCtx, pageW, pageH, [tx, ty, scale], w, h, transparentBackground);
+    }
 
     if (config.type === "none") return;
 
-    const scale = viewport[2];
     if (config.spacing * scale < 4) return;
-
-    const tx = viewport[0];
-    const ty = viewport[1];
 
     const startX = (0 - tx) / scale;
     const startY = (0 - ty) / scale;
@@ -860,6 +1012,14 @@
     const snapY = Math.floor(startY / config.spacing) * config.spacing;
 
     bgCtx.save();
+
+    // In Finite mode, clip background patterns to the page rect
+    if (isFiniteMode) {
+      bgCtx.beginPath();
+      bgCtx.rect(tx, ty, pageW * scale, pageH * scale);
+      bgCtx.clip();
+    }
+
     bgCtx.fillStyle = config.color;
     bgCtx.strokeStyle = config.color;
 
@@ -982,6 +1142,49 @@
     bgCtx.restore();
   }
 
+  // ── Page boundary rendering (Finite mode) ────────────────────────────
+  function renderPageBoundary(
+    ctx: CanvasRenderingContext2D,
+    pageWidth: number,   // canvas-space
+    pageHeight: number,  // canvas-space
+    viewport: [number, number, number],
+    canvasW: number,
+    canvasH: number,
+    isTransparent: boolean
+  ) {
+    if (isTransparent) return;
+    
+    const [tx, ty, scale] = viewport;
+    // Page rect in screen space
+    const sx = tx;
+    const sy = ty;
+    const sw = pageWidth * scale;
+    const sh = pageHeight * scale;
+
+    ctx.save();
+
+    // Darken everything outside the page
+    ctx.fillStyle = RENDER.PAGE_OUTSIDE_COLOR;
+    ctx.fillRect(0, 0, canvasW, canvasH);
+    // Cut out the page area to show the canvas background through it
+    ctx.clearRect(sx, sy, sw, sh);
+
+    // Page fill with subtle shadow
+    ctx.shadowColor = RENDER.PAGE_SHADOW_COLOR;
+    ctx.shadowBlur = RENDER.PAGE_SHADOW_BLUR;
+    ctx.shadowOffsetY = RENDER.PAGE_SHADOW_OFFSET_Y;
+    ctx.fillStyle = RENDER.CANVAS_BACKGROUND;
+    ctx.fillRect(sx, sy, sw, sh);
+    ctx.shadowColor = 'transparent';
+
+    // Page border
+    ctx.strokeStyle = RENDER.PAGE_BORDER_COLOR;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(sx, sy, sw, sh);
+
+    ctx.restore();
+  }
+
   let shapeToast: { message: string, shapeJson: string, strokeId: number, timer: ReturnType<typeof setTimeout> } | null = null;
 
   function showShapeToast(shapeJson: string, strokeId: number) {
@@ -1021,7 +1224,7 @@
   }
 </script>
 
-<svelte:window on:resize={setupDPR} on:paste={onPaste} />
+<svelte:window on:resize={setupDPR} on:paste={onPaste} on:blur={handleWindowBlur} />
 
 <div class="canvas-container">
   <canvas bind:this={bgCanvas} class="canvas-layer" style="pointer-events: none;"></canvas>
@@ -1029,11 +1232,12 @@
   <canvas
     bind:this={activeCanvas}
     class="canvas-layer active-layer"
-    style="touch-action: none; cursor: {cursorStyle};"
+    style="pointer-events: {(tool === 'text_select' || tool === 'text_highlight') ? 'none' : 'auto'}; touch-action: none; cursor: {cursorStyle};"
     on:pointerdown={onPointerDown}
     on:pointermove={onPointerMove}
     on:pointerup={onPointerUp}
     on:pointercancel={onPointerCancel}
+    on:lostpointercapture={onPointerCancel}
     on:pointerleave={onPointerLeave}
     on:dblclick={onDoubleClick}
     on:wheel|nonpassive={onWheel}
@@ -1100,6 +1304,8 @@
     width: 100%;
     height: 100%;
     display: block;
+    transform: translateZ(0); /* FORCE GPU LAYER */
+    will-change: transform;
   }
   .active-layer {
     pointer-events: auto;

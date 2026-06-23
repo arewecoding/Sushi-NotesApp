@@ -35,6 +35,22 @@ class OpenNoteRequest(PyTauriModel):
     note_id: str
 
 
+class ParseCSVPayload(PyTauriModel):
+    csv_text: str
+    delimiter: str
+
+
+class ExportCSVPayload(PyTauriModel):
+    columns: List[Dict[str, Any]]
+    rows: List[Dict[str, Any]]
+    delimiter: str
+
+
+class ExportMarkdownPayload(PyTauriModel):
+    columns: List[Dict[str, Any]]
+    rows: List[Dict[str, Any]]
+
+
 class CreateNoteRequest(PyTauriModel):
     title: str = "Untitled Note"
 
@@ -252,10 +268,12 @@ class NoteDeletedPayload(PyTauriModel):
     note_id: str
 
 
-class VaultReadyPayload(PyTauriModel):
-    """Payload for vault-ready event (backend initialization complete)."""
+class StartupProgressPayload(PyTauriModel):
+    """Payload for startup_progress event (granular backend initialization progress)."""
 
-    pass
+    stage: str       # e.g. "vault_scan", "rag_init", "ready"
+    message: str     # Human-readable status
+    done: bool       # True only when stage == "ready"
 
 
 # ==========================================
@@ -394,6 +412,9 @@ INVALID_PAYLOAD = "INVALID_PAYLOAD"
 RESOURCE_MISSING = "RESOURCE_MISSING"
 ENGINE_ERROR = "ENGINE_ERROR"
 NOTE_NOT_FOUND = "NOTE_NOT_FOUND"
+PDF_NOT_FOUND = "PDF_NOT_FOUND"
+PDF_RENDER_FAILED = "PDF_RENDER_FAILED"
+PDF_ANNOTATION_SAVE_FAILED = "PDF_ANNOTATION_SAVE_FAILED"
 
 
 # ==========================================
@@ -445,3 +466,42 @@ class FrontendLogPayload(PyTauriModel):
     level: str         # "log" | "warn" | "error" | "debug" | "info"
     message: str
     timestamp: float
+
+
+# ==========================================
+# PDF Request / Response Models
+# ==========================================
+
+
+class OpenPdfRequest(PyTauriModel):
+    """Open a PDF file for annotation."""
+    path: str
+
+
+class RenderPdfPageRequest(PyTauriModel):
+    """Render a specific page of an open PDF."""
+    pdf_id: str
+    page_num: int
+
+
+class SavePdfAnnotationRequest(PyTauriModel):
+    """Save annotation data for a specific PDF page."""
+    pdf_id: str
+    page_num: int
+    annotation_data: str  # serialized canvas JSON
+
+
+class LoadPdfAnnotationRequest(PyTauriModel):
+    """Load annotation data for a specific PDF page."""
+    pdf_id: str
+    page_num: int
+
+
+class ClosePdfRequest(PyTauriModel):
+    """Close an open PDF and free resources."""
+    pdf_id: str
+
+
+class GetPageSizesRequest(PyTauriModel):
+    """Get all page dimensions without rendering."""
+    pdf_id: str

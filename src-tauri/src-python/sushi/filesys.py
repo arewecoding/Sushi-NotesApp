@@ -16,7 +16,7 @@ from pathlib import Path
 import structlog
 
 from sushi.cache_db import FileIndex
-from sushi.note_schema import JNote
+from sushi.file_models import NoteFile
 from sushi.logger import sys_log, LogSource, LogLevel
 
 log = structlog.get_logger(__name__)
@@ -77,12 +77,12 @@ def timed(operation_name: str):
 
 
 @timed("load_jnote")
-def load_jnote(file_path: Path) -> Optional[JNote]:
+def load_jnote(file_path: Path) -> Optional[NoteFile]:
     """Reads a full JNote object from a .jnote file."""
     try:
         with open(file_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-        return JNote.from_dict(data, filepath=str(file_path))
+        return NoteFile.from_dict(data, filepath=str(file_path))
     except Exception as e:
         sys_log.log(
             LogSource.SYSTEM,
@@ -93,7 +93,7 @@ def load_jnote(file_path: Path) -> Optional[JNote]:
 
 
 @timed("save_jnote")
-def save_jnote(file_path: Path, note: JNote) -> None:
+def save_jnote(file_path: Path, note: NoteFile) -> None:
     """Writes a JNote object to disk atomically without updating timestamps."""
     try:
         atomic_write(file_path, json.dumps(note.to_dict(), indent=2))
@@ -190,32 +190,8 @@ def get_note_filepath(db: FileIndex, note_id: str) -> Optional[Path]:
 # ==========================================
 
 
-def create_new_note(base_dir: str, title: str = "Untitled Note") -> Optional[JNote]:
-    """
-    Creates a new JNote and saves it to disk.
-    Uses human-readable filename: {slug}-{short_id}.jnote
-    Watcher will handle the DB update.
-    """
-    try:
-        note = JNote.create_new(title)
-        note_id = note.metadata.note_id
-        filename = generate_filename(title, note_id)
-        file_path = Path(base_dir) / filename
 
-        note.metadata.last_known_path = str(file_path.resolve())
-
-        atomic_write(file_path, json.dumps(note.to_dict(), indent=2))
-
-        sys_log.log(
-            LogSource.SYSTEM, LogLevel.INFO, f"Created note on disk: {file_path}"
-        )
-        return note
-    except Exception as e:
-        sys_log.log(LogSource.SYSTEM, LogLevel.ERROR, f"Failed to create note: {e}")
-        return None
-
-
-def update_note(db: FileIndex, note: JNote) -> Optional[float]:
+def update_note(db: FileIndex, note: NoteFile) -> Optional[float]:
     """
     Updates a note on disk and returns the new mtime.
     Performs drift detection: if title changed, renames the file.
@@ -457,7 +433,7 @@ def move_item(src_path: str, dest_dir: str) -> tuple[Optional[Path], str]:
         return None, f"Move failed: {e}"
 
 
-def duplicate_note(db: FileIndex, note_id: str) -> Optional[JNote]:
+def duplicate_note(db: FileIndex, note_id: str) -> Optional[NoteFile]:
     """
     Creates an exact copy of a note with a new ID and 'Copy of' title prefix.
     The duplicate is saved in the same directory as the original.
@@ -487,8 +463,22 @@ def duplicate_note(db: FileIndex, note_id: str) -> Optional[JNote]:
             return None
 
         # Create the copy with a new identity
-        copy_note = JNote.create_new(f"Copy of {original.metadata.title}")
-        copy_note.blocks = original.blocks  # Share block data (deep enough via JNote)
+        # We manually build the copy since NoteFile.create defaults to disk immediately
+        from sushi.file_models import NoteMetadata
+        from datetime import datetime, timezone
+        import uuid
+        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        copy_meta = NoteMetadata(
+            note_id=str(uuid.uuid4()),
+            title=f"Copy of {original.metadata.title}",
+            created_at=now_str,
+            last_modified=now_str,
+            version=original.metadata.version,
+            status=0,
+            tags=list(original.metadata.tags)
+        )
+        copy_note = NoteFile(metadata=copy_meta)
+        copy_note.blocks = original.blocks  # Share block data (deep enough)
         copy_note.custom_fields = dict(original.custom_fields)
 
         # Save in the same directory

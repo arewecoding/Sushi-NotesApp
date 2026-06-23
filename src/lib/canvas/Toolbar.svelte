@@ -109,9 +109,11 @@
   export let tool: Tool = 'pen';
   export let color: string = DEFAULTS.COLOR;
   export let size: number = DEFAULTS.STROKE_SIZE;
+  export let opacity: number = 1.0;
   export let canUndo: boolean = false;
   export let canRedo: boolean = false;
   export let selectedColor: string | null = null;
+  export let selectedOpacity: number | null = null;
   export let isNotebookMode: boolean = false;
   export let isDirty: boolean = false;
 
@@ -126,10 +128,12 @@
 
   const colors = ['#1a1a1a', '#e53935', '#43a047', '#1e88e5', '#fdd835'];
 
-  // Show selection color when strokes are selected, otherwise pen color
+  // Show selection properties when strokes are selected
   $: displayColor = selectedColor !== null ? selectedColor : color;
   $: isMixed = selectedColor === 'mixed';
-  $: hasSelection = selectedColor !== null;
+  $: hasSelection = selectedColor !== null || selectedOpacity !== null;
+  $: displayOpacity = selectedOpacity !== null ? (selectedOpacity === -1 ? 0.5 : selectedOpacity) : opacity;
+  $: isMixedOpacity = selectedOpacity === -1;
 
   function onPresetClick(c: string) {
     if (tool === 'text') {
@@ -160,6 +164,28 @@
       dispatch('action', `color:commit:${val}`);
     } else {
       color = val;
+    }
+  }
+
+  function onOpacityInput(e: Event) {
+    const val = parseFloat((e.target as HTMLInputElement).value);
+    if (tool === 'text') {
+      dispatch('action', `textstyle:${JSON.stringify({ opacity: val })}`);
+    } else if (hasSelection) {
+      dispatch('action', `opacity:preview:${val}`);
+    } else {
+      opacity = val;
+    }
+  }
+
+  function onOpacityChange(e: Event) {
+    const val = parseFloat((e.target as HTMLInputElement).value);
+    if (tool === 'text') {
+      dispatch('action', `textstyle:${JSON.stringify({ opacity: val })}`);
+    } else if (hasSelection) {
+      dispatch('action', `opacity:commit:${val}`);
+    } else {
+      opacity = val;
     }
   }
 
@@ -225,6 +251,11 @@
   <div class="section">
     <h4>Size: {size}px</h4>
     <input type="range" min="1" max="40" bind:value={size} />
+  </div>
+
+  <div class="section">
+    <h4>Opacity: {Math.round(displayOpacity * 100)}%{isMixedOpacity ? ' (Mixed)' : ''}</h4>
+    <input type="range" min="0" max="1" step="0.01" value={displayOpacity} on:input={onOpacityInput} on:change={onOpacityChange} />
   </div>
 
   <div class="section">

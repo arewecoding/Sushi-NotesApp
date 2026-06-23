@@ -11,7 +11,9 @@
     leftPanelWidth,
     isLeftPanelOpen,
     isSearchOpen,
+    isMobileMode,
   } from "$lib/stores/layoutStore";
+  import { fade, fly } from 'svelte/transition';
   import { createAndOpenNote } from "$lib/stores/notesStore";
   import { refreshTree, selectedDirPath } from "$lib/stores/fileTreeStore";
   import {
@@ -160,9 +162,15 @@
 />
 
 {#if $isLeftPanelOpen}
+  {#if $isMobileMode}
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="fixed inset-y-0 right-0 left-16 bg-black/40 z-40" onclick={() => $isLeftPanelOpen = false} transition:fade={{ duration: 200 }}></div>
+  {/if}
   <div
-    class="h-screen bg-neutral-900 border-r border-neutral-800 flex flex-col relative"
+    class="h-screen bg-neutral-900 border-r border-neutral-800 flex flex-col flex-shrink-0 {$isMobileMode ? 'fixed left-16 top-0 z-[60] shadow-2xl' : 'relative z-[60]'}"
     style="width: {$leftPanelWidth}px"
+    transition:fly={{ x: -200, duration: 250, opacity: 1 }}
   >
     <!-- Drag Handle -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

@@ -47,7 +47,7 @@ export interface DirectoryItem {
 export interface CanvasFileItem {
     fileId: string;
     title: string;
-    fileType: string; // 'jcanvas' | 'jbook'
+    fileType: string; // 'jcanvas' | 'jbook' | 'pdf'
     filePath: string;
 }
 

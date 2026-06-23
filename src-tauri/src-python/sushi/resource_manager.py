@@ -64,6 +64,26 @@ class ThumbnailResource(Resource):
         pass
 
 
+class PDFAnnotationResource(Resource):
+    """Annotation sidecar for a single PDF page.
+    
+    Lives at .sushi-resources/pdf-annotations/{pdf_uuid}/page-{page_num}.jcanvas.
+    Regeneration produces a blank canvas JSON identical to CanvasResource.
+    """
+    def regenerate(self, content_payload: Optional[Dict[str, Any]] = None):
+        """Write a blank canvas JSON if missing."""
+        log.info("regenerating_blank_pdf_annotation", block_id=self.block_id)
+        default_canvas = {
+            "version": "1",
+            "size": {"width_mm": 0, "height_mm": 0, "preset": "PDF"},
+            "strokes": [],
+            "texts": [],
+            "images": []
+        }
+        self.file_path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(self.file_path, json.dumps(default_canvas))
+
+
 class ResourceManager:
     def __init__(self, db, vault_path: Path):
         self.db = db
@@ -94,18 +114,24 @@ class ResourceManager:
             return CanvasResource
         elif resource_type == "thumbnail":
             return ThumbnailResource
+        elif resource_type == "pdf_annotation":
+            return PDFAnnotationResource
         return Resource
 
     # ══════════════════════════════════════════════════════════════════════════
     # CREATE — sole authority for resource file creation
     # ══════════════════════════════════════════════════════════════════════════
 
-    def create_resource(self, block_id: str, resource_type: str, note_dir: Path, res_id: Optional[str] = None) -> Resource:
+    def create_resource(self, block_id: str, resource_type: str, note_dir: Path,
+                        res_id: Optional[str] = None,
+                        pdf_uuid: Optional[str] = None,
+                        page_num: Optional[int] = None) -> Resource:
         """Generates UUID (or uses provided), writes blank file, inserts DB row, returns resource.
         
         This is the ONLY method that creates resource files on disk.
         Canvas: writes blank .jcanvas JSON.
         Thumbnail: no file created — thumbnail_ref stays null until first blur save.
+        PDF Annotation: writes blank .jcanvas in pdf-annotations/{pdf_uuid}/ directory.
         """
         self._wait_until_ready()
         res_id = res_id or str(uuid.uuid4())
@@ -114,15 +140,24 @@ class ResourceManager:
         resources_dir = note_dir / ".sushi-resources"
         resources_dir.mkdir(exist_ok=True)
 
-        if resource_type == "canvas":
+        if resource_type == "pdf_annotation":
+            if pdf_uuid is None or page_num is None:
+                raise ValueError("pdf_uuid and page_num are required for pdf_annotation resources")
+            annot_dir = resources_dir / "pdf-annotations" / pdf_uuid
+            annot_dir.mkdir(parents=True, exist_ok=True)
+            filename = f"page-{page_num}.jcanvas"
+            file_path = annot_dir / filename
+            res_id = f"{pdf_uuid}-page-{page_num}"
+        elif resource_type == "canvas":
             filename = f"{res_id}.jcanvas"
+            file_path = resources_dir / filename
         elif resource_type == "thumbnail":
             res_id = f"{res_id}-thumb"
             filename = f"{res_id}.png"
+            file_path = resources_dir / filename
         else:
             filename = f"{res_id}.{resource_type}"
-
-        file_path = resources_dir / filename
+            file_path = resources_dir / filename
 
         res_class = self._get_resource_class(resource_type)
         resource = res_class(
@@ -133,14 +168,14 @@ class ResourceManager:
             created_at=created_at
         )
 
-        # Write blank state for canvas only — thumbnail has no file until first save
-        if resource_type == "canvas":
+        # Write blank state for canvas and pdf_annotation — thumbnail has no file until first save
+        if resource_type in ("canvas", "pdf_annotation"):
             resource.regenerate()
 
         # Insert into DB
         cursor = self.db.conn.cursor()
         cursor.execute("""
-            INSERT INTO resources (resource_id, resource_type, file_path, block_id, created_at)
+            INSERT OR REPLACE INTO resources (resource_id, resource_type, file_path, block_id, created_at)
             VALUES (?, ?, ?, ?, ?)
         """, (resource.resource_id, resource.resource_type, str(resource.file_path), resource.block_id, resource.created_at))
         self.db.conn.commit()
@@ -346,8 +381,12 @@ class ResourceManager:
             atomic_write(resource.file_path, content)
             log.debug("text_resource_updated", resource_id=resource_id)
 
-    def delete_resources_for_block(self, block_id: str):
-        """Deletes all files and DB rows for a block."""
+    def delete_resources_for_block(self, block_id: str, pdf_uuid: Optional[str] = None):
+        """Deletes all files and DB rows for a block.
+        
+        For PDF blocks: if pdf_uuid is provided, also deletes the entire
+        .sushi-resources/pdf-annotations/{pdf_uuid}/ directory.
+        """
         self._wait_until_ready()
         resources = self.get_resources_for_block(block_id)
         for res in resources:
@@ -356,6 +395,19 @@ class ResourceManager:
                     res.file_path.unlink()
                 except OSError:
                     pass
+        
+        # If this is a PDF block, clean up the annotation directory
+        if pdf_uuid:
+            for res in resources:
+                annot_dir = res.file_path.parent
+                if annot_dir.name == pdf_uuid and "pdf-annotations" in str(annot_dir):
+                    import shutil
+                    try:
+                        shutil.rmtree(annot_dir)
+                        log.info("pdf_annotation_dir_deleted", pdf_uuid=pdf_uuid)
+                    except OSError:
+                        pass
+                    break
         
         cursor = self.db.conn.cursor()
         cursor.execute("DELETE FROM resources WHERE block_id = ?", (block_id,))

@@ -10,6 +10,23 @@
 </head>
 
 <body data-sveltekit-preload-data="hover" style="margin: 0">
+  <!-- Pre-splash: renders instantly before SvelteKit hydrates. Removed by SplashScreen.svelte onMount. -->
+  <div id="pre-splash" style="
+    position: fixed; inset: 0;
+    background: #171717;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 8px;
+    z-index: 9999;
+    font-family: sans-serif; color: #f5f5f5;
+  ">
+    <img src="/loading_animation.gif" alt="Loading" style="
+      width: 200px; height: 200px; object-fit: contain;
+      mask-image: radial-gradient(ellipse 80% 80% at center, black 50%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 80% at center, black 50%, transparent 100%);
+    " />
+    <span style="font-size: 1.4rem; font-weight: 700; letter-spacing: 0.1em;">Sushi</span>
+    <span style="font-size: 0.75rem; opacity: 0.45; letter-spacing: 0.04em;">Preparing your workspace…</span>
+  </div>
   <div style="display: contents">%sveltekit.body%</div>
 </body>
 

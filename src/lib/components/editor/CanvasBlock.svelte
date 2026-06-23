@@ -29,6 +29,7 @@
         setActiveBlockId,
     } from '$lib/canvas/engineSingleton';
     import { canvasInvoke } from '$lib/client/canvasApi';
+    import { registerFlushStart, registerFlushComplete } from '$lib/stores/flushRegistry';
     import { getResourcePath } from '$lib/client/apiClient';
     import { convertFileSrc } from '@tauri-apps/api/core';
     import { activeNoteId } from '$lib/stores/notesStore';
@@ -47,7 +48,8 @@
         initialData: {
             canvas_ref?: string;
             thumbnail_ref?: string;
-            size?: { preset: string; width_mm: number; height_mm: number };
+            page_size?: { preset: string; width: number; height: number };
+            last_viewport?: { offset_x: number; offset_y: number; scale: number };
         };
         onchange: (blockId: string, newData: object) => void;
     } = $props();
@@ -59,6 +61,25 @@
     let canvasRef = $state(defaultCanvasRef);
     let thumbnailRef = $state<string | null>(defaultThumbRef);
     let thumbnailSrc = $state<string | null>(null);
+
+    import { DEFAULT_PAGE_WIDTH, DEFAULT_PAGE_HEIGHT } from '$lib/canvas/config';
+    let pageWidth = $derived((() => initialData.page_size?.width ?? DEFAULT_PAGE_WIDTH)());
+    let pageHeight = $derived((() => initialData.page_size?.height ?? DEFAULT_PAGE_HEIGHT)());
+    let aspectRatio = $derived(pageHeight / pageWidth);
+
+    let containerWidth = $state(0);
+    // Bind strictly to the exact aspect ratio to prevent ANY visual drift between modes
+    let computedHeight = $derived(containerWidth > 0 ? containerWidth * aspectRatio : 520);
+
+    // Responsive auto-fit: if the browser resizes the block container, we must recalculate the bounds
+    $effect(() => {
+        if (blockState === 'active' && canvasComponent && containerWidth > 0) {
+            // Delay by one frame so Canvas internal ResizeObserver updates engine.screen_width first
+            requestAnimationFrame(() => {
+                if (canvasComponent) canvasComponent.fitToPage();
+            });
+        }
+    });
 
     $effect(() => {
         if (thumbnailRef && noteId) {
@@ -143,6 +164,15 @@
     let canRedo = $state(false);
     let selectedColor: string | null = $state(null);
 
+    $effect(() => {
+        const _b = bgConfig;
+        if (blockState === 'active') {
+            isDirty = true;
+            if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
+            saveDebounceTimer = setTimeout(() => flushSave(true), 2000);
+        }
+    });
+
     // ── DOM / component refs ───────────────────────────────────────────────────
     let containerEl = $state<HTMLDivElement | null>(null);
     let canvasComponent: ReturnType<typeof Canvas> | null = $state(null);
@@ -150,6 +180,7 @@
     // ── Emergency flush helper (sync, fire-and-forget) ──────────────────────
     function emergencyFlush() {
         if (latestCanvasData && canvasRef && noteId) {
+            registerFlushStart();
             canvasInvoke('save_canvas_block_cmd', {
                 noteId,
                 blockId,
@@ -158,6 +189,8 @@
                 thumbnailDataUrl: null,
             }).catch((e: unknown) => {
                 console.error('[CanvasBlock] emergency save failed:', e);
+            }).finally(() => {
+                registerFlushComplete();
             });
         }
     }
@@ -173,7 +206,7 @@
         onchange(blockId, {
             canvas_ref: canvasRef,
             thumbnail_ref: thumbnailRef,
-            size: initialData.size,
+            page_size: initialData.page_size,
         });
 
         // Listen for app close signal from +layout.svelte
@@ -243,7 +276,7 @@
                     onchange(blockId, {
                         canvas_ref: canvasRef,
                         thumbnail_ref: thumbnailRef,
-                        size: initialData.size,
+                        page_size: initialData.page_size,
                     });
                 }
             }
@@ -300,12 +333,21 @@
         await tick();
 
         if (canvasComponent) {
+            await canvasComponent.waitReady(); // Wait for onMount to finish completely
+            
             if (dataToLoad) {
                 canvasComponent.deserialize(JSON.stringify(dataToLoad));
             } else {
                 // Clear the engine for this new blank block!
                 canvasComponent.clearEngine();
             }
+
+            // Lock into Bounded Canvas mode
+            canvasComponent.setModeFinite(pageWidth, pageHeight);
+            
+            // For responsive document blocks, always dynamically fit to the physical container.
+            // Stale last_viewport data from different screen sizes causes letterboxing.
+            canvasComponent.fitToPage(); 
         }
     }
 
@@ -317,7 +359,11 @@
         if (getActiveBlockId() !== blockId) return;
 
         if (canvasComponent) {
-            // 1. Capture pixel-accurate snapshot first before clearing anything
+            // 1. Re-center on the drawing area so the thumbnail captures the actual content
+            canvasComponent.fitToPage();
+            canvasComponent.forceRender();
+
+            // 2. Capture pixel-accurate snapshot before clearing anything
             snapshotDataUrl = await canvasComponent.generateThumbnail();
 
             // 2. Trigger a forced save flush (even if debounce already fired, we need the thumbnail)
@@ -359,82 +405,103 @@
     });
 </script>
 
-<!--
-    tabindex="0" makes the container focusable so MainArea's block-wrapper
-    onfocusin fires. Do NOT stopPropagation — MainArea needs focusin to bubble.
--->
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div
-    bind:this={containerEl}
-    class="canvas-block-container"
-    tabindex="0"
-    onfocusin={onFocusIn}
-    onfocusout={onFocusOut}
->
-    {#if blockState === 'thumbnail'}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-            class="canvas-thumbnail"
-            onclick={onFocusIn}
-            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') onFocusIn(); }}
-            role="button"
-            tabindex="0"
-        >
-            {#if snapshotDataUrl || thumbnailSrc}
-                <img src={snapshotDataUrl || thumbnailSrc} alt="Canvas block" class="thumb-img" />
-            {:else}
-                <div class="thumb-empty">
-                    <PenLine size={20} />
-                    <span>Click to draw</span>
-                </div>
-            {/if}
-        </div>
-
-    {:else if blockState === 'loading'}
-        <div class="canvas-status">
-            <span>Loading canvas…</span>
-        </div>
-
-    {:else if blockState === 'active' || blockState === 'regenerating'}
-        <!-- When regenerating, keep it in DOM but hidden so Canvas computes correctly -->
-        <div class="canvas-active-shell" style={blockState === 'regenerating' ? 'position: absolute; opacity: 0; pointer-events: none; z-index: -100;' : ''}>
-            <CanvasToolbar
-                bind:tool
-                bind:color
-                bind:size
-                bind:bgConfig
-                bind:activeTextStyle
-                {canUndo}
-                {canRedo}
-                {selectedColor}
-                on:action={onAction}
-            />
-            <div class="canvas-area">
-                <Canvas
-                    bind:this={canvasComponent}
-                    bind:tool
-                    bind:color
-                    bind:size
-                    bind:selectedColor
-                    bind:textFontSize
-                    bind:bgConfig
-                    bind:activeTextStyle
-                    on:historychange={handleHistoryChange}
-                />
+<!-- Wrapper around the block -->
+<div class="canvas-block-wrapper">
+    <!--
+        tabindex="0" makes the container focusable so MainArea's block-wrapper
+        onfocusin fires. Do NOT stopPropagation — MainArea needs focusin to bubble.
+    -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div
+        bind:this={containerEl}
+        bind:clientWidth={containerWidth}
+        class="canvas-block-container"
+        tabindex="0"
+        onfocusin={onFocusIn}
+        onfocusout={onFocusOut}
+    >
+        {#if blockState === 'thumbnail'}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+                class="canvas-thumbnail"
+                style="height: {computedHeight}px;"
+                onclick={onFocusIn}
+                onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') onFocusIn(); }}
+                role="button"
+                tabindex="0"
+            >
+                {#if snapshotDataUrl || thumbnailSrc}
+                    <img src={snapshotDataUrl || thumbnailSrc} alt="Canvas block" class="thumb-img" />
+                {:else}
+                    <div class="thumb-empty">
+                        <PenLine size={20} />
+                        <span>Click to draw</span>
+                    </div>
+                {/if}
             </div>
-        </div>
 
-    {/if}
+        {:else if blockState === 'loading'}
+            <div class="canvas-status" style="height: {computedHeight}px;">
+                <span>Loading canvas…</span>
+            </div>
+
+        {:else if blockState === 'active' || blockState === 'regenerating'}
+            <div class="canvas-active-shell" style={blockState === 'regenerating' ? 'position: absolute; opacity: 0; pointer-events: none; z-index: -100;' : ''}>
+                <div class="canvas-block-toolbar" style={blockState === 'regenerating' ? 'opacity: 0; pointer-events: none;' : ''}>
+                    <CanvasToolbar
+                        bind:tool
+                        bind:color
+                        bind:size
+                        bind:bgConfig
+                        bind:activeTextStyle
+                        {canUndo}
+                        {canRedo}
+                        {selectedColor}
+                        on:action={onAction}
+                    />
+                </div>
+                <!-- Canvas drawing surface stays exactly the correct aspect ratio size -->
+                <div class="canvas-area" style="height: {computedHeight}px;">
+                    <Canvas
+                        bind:this={canvasComponent}
+                        bind:tool
+                        bind:color
+                        bind:size
+                        bind:selectedColor
+                        bind:textFontSize
+                        bind:bgConfig
+                        bind:activeTextStyle
+                        pageMargin={0}
+                        on:historychange={handleHistoryChange}
+                    />
+                </div>
+            </div>
+        {/if}
+    </div>
 </div>
 
 <style>
+    .canvas-block-wrapper {
+        position: relative;
+        width: 100%;
+        margin: 0.5rem 0;
+        /* Removed flex-direction to prevent the toolbar from pushing the container down */
+    }
+
+    .canvas-block-toolbar {
+        width: 100%;
+        border-bottom: 1px solid #2a2a2a;
+        background: #111;
+        transition: opacity 0.15s ease;
+        z-index: 50;
+    }
+
     .canvas-block-container {
         width: 100%;
         outline: none;
         border: 1px solid #2a2a2a;
         border-radius: 6px;
         overflow: hidden;
-        margin: 0.5rem 0;
         background: #111;
         transition: border-color 0.15s ease;
     }
@@ -447,19 +514,17 @@
         display: flex;
         flex-direction: column;
         width: 100%;
-        height: 520px;
     }
 
     .canvas-area {
-        flex: 1;
-        min-height: 0;
         position: relative;
         overflow: hidden;
+        width: 100%;
     }
 
     .canvas-thumbnail {
         width: 100%;
-        min-height: 160px;
+        height: 100%;
         cursor: pointer;
         display: flex;
         align-items: center;
@@ -474,9 +539,9 @@
 
     .thumb-img {
         width: 100%;
+        height: 100%;
         display: block;
-        object-fit: cover;
-        max-height: 320px;
+        object-fit: contain;
     }
 
     .thumb-empty {
@@ -492,7 +557,7 @@
     }
 
     .canvas-status {
-        height: 160px;
+        height: 100%;
         display: flex;
         align-items: center;
         justify-content: center;

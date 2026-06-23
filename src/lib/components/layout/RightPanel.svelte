@@ -9,8 +9,10 @@
         isRightPanelOpen,
         rightPanelWidth,
         rightPanelTab,
+        isMobileMode,
     } from "$lib/stores/layoutStore";
     import ChatPanel from "$lib/components/chat/ChatPanel.svelte";
+    import { fade, fly } from 'svelte/transition';
     import { MessageSquare, Info } from "lucide-svelte";
 
     let isDragging = false;
@@ -37,9 +39,15 @@
 <svelte:window onmousemove={handleDrag} onmouseup={stopDrag} />
 
 {#if $isRightPanelOpen}
+    {#if $isMobileMode}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="fixed inset-y-0 right-0 left-16 bg-black/40 z-40" transition:fade={{duration: 200}} onclick={() => $isRightPanelOpen = false}></div>
+    {/if}
     <div
-        class="h-screen bg-neutral-900 border-l border-neutral-800 flex flex-col relative"
+        class="h-screen bg-neutral-900 border-l border-neutral-800 flex flex-col {$isMobileMode ? 'fixed right-0 top-0 z-[60] shadow-2xl' : 'relative z-[60]'}"
         style="width: {$rightPanelWidth}px; min-width: 240px;"
+        transition:fly={{ x: 250, duration: 250, opacity: 1 }}
     >
         <!-- Drag Handle -->
         <button

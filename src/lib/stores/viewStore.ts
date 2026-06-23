@@ -14,9 +14,25 @@ export type MainAreaView =
     | { type: "note"; noteId: string }
     | { type: "canvas"; canvasId: string; filePath: string }
     | { type: "book"; bookId: string; filePath: string }
+    | { type: "pdf"; filePath: string }
     | { type: "empty" };
 
 export const currentView = writable<MainAreaView>({ type: "empty" });
+
+// ── Pre-switch cleanup hook ─────────────────────────────────────────
+// Components that need to persist state before being torn down (e.g.
+// PDFViewer saving annotations) register a callback here. openFile()
+// awaits it before changing the view, guaranteeing the save completes
+// before the old component unmounts.
+let _beforeSwitchHook: (() => Promise<void>) | null = null;
+
+export function registerBeforeSwitchHook(hook: () => Promise<void>): void {
+    _beforeSwitchHook = hook;
+}
+
+export function unregisterBeforeSwitchHook(): void {
+    _beforeSwitchHook = null;
+}
 
 // ── Navigation helpers ──────────────────────────────────────────────
 
@@ -30,6 +46,16 @@ export async function openFile(file: {
     fileType: string;
     filePath?: string;
 }): Promise<void> {
+    // Run pre-switch cleanup (e.g. PDF annotation save) before changing view
+    if (_beforeSwitchHook) {
+        try {
+            await _beforeSwitchHook();
+        } catch (e) {
+            console.error("[viewStore] beforeSwitchHook failed:", e);
+        }
+        _beforeSwitchHook = null;
+    }
+
     switch (file.fileType) {
         case "jnote":
             // Delegate to the existing note loading pipeline
@@ -52,6 +78,14 @@ export async function openFile(file: {
             currentView.set({
                 type: "book",
                 bookId: file.id,
+                filePath: file.filePath ?? "",
+            });
+            break;
+        case "pdf":
+            activeNoteId.set(null);
+            activeNoteContent.set(null);
+            currentView.set({
+                type: "pdf",
                 filePath: file.filePath ?? "",
             });
             break;

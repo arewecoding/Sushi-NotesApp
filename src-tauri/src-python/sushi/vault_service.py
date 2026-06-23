@@ -22,7 +22,6 @@ from sushi.resource_manager import ResourceManager
 from sushi.watcher import VaultWatcher
 from sushi.filesys import (
     update_note,
-    create_new_note,
     get_note_filepath,
     extract_short_id,
     delete_note as filesys_delete_note,
@@ -39,7 +38,7 @@ try:
 except ImportError:
     send2trash = None
 from sushi.logger import sys_log, LogSource, LogLevel
-from sushi.note_schema import JNote, NoteBlock
+from sushi.file_models import NoteFile, NoteBlock, CanvasFile, BookFile
 from sushi.block_factory import UnifiedBlockFactory
 from sushi.models import (
     TreeChangedPayload,
@@ -133,7 +132,7 @@ class ActiveNote:
     def __init__(self, note_id: str, service: "VaultService"):
         self.note_id = note_id
         self.service = service
-        self.note_obj: Optional[JNote] = None
+        self.note_obj: Optional[NoteFile] = None
         self.is_dirty = False
 
         # Echo Suppression: when we save, record the expected mtime.
@@ -178,7 +177,7 @@ class ActiveNote:
         try:
             with open(file_path, "r", encoding="utf-8") as f:
                 raw_data = json.load(f)
-            self.note_obj = JNote.from_dict(raw_data, str(file_path))
+            self.note_obj = NoteFile.from_dict(raw_data, str(file_path))
             if self.note_obj:
                 sys_log.log(
                     LogSource.SYSTEM,
@@ -229,7 +228,7 @@ class ActiveNote:
         try:
             with open(file_path, "r", encoding="utf-8") as f:
                 raw_data = json.load(f)
-            new_note = JNote.from_dict(raw_data, str(file_path))
+            new_note = NoteFile.from_dict(raw_data, str(file_path))
 
             if new_note:
                 old_title = self.note_obj.metadata.title if self.note_obj else "Unknown"
@@ -616,7 +615,7 @@ class VaultService:
 
     def create_note(self, title: str) -> Optional[NoteMetadata]:
         """Creates a note on disk and registers it in the DB immediately."""
-        note = create_new_note(str(self.vault_path), title)
+        note = NoteFile.create(title, str(self.vault_path))
         if not note:
             return None
 
@@ -655,7 +654,7 @@ class VaultService:
 
     def create_note_in_dir(self, title: str, dir_path: str) -> Optional[NoteMetadata]:
         """Creates a note in a specific directory and registers it in the DB immediately."""
-        note = create_new_note(dir_path, title)
+        note = NoteFile.create(title, dir_path)
         if not note:
             return None
         meta = NoteMetadata(
@@ -768,52 +767,15 @@ class VaultService:
 
     def create_canvas_file(self, title: str, directory: str) -> dict:
         directory = self._resolve_dest_dir(directory)
-        file_id = str(uuid.uuid4())
+        canvas = CanvasFile.create(title, directory)
         
-        # Simple slugification
-        slug = "".join(c if c.isalnum() else "-" for c in title).strip("-").lower()
-        slug = "-".join(filter(None, slug.split("-")))
-        if not slug:
-            slug = "canvas"
-        
-        filename = f"{slug}-{file_id[:8]}.jcanvas"
-        full_path = Path(directory) / filename
-        
-        now = datetime.now(timezone.utc).isoformat()
-        
-        canvas_data = {
-            "metadata": {
-                "file_id": file_id,
-                "title": title,
-                "created_at": now,
-                "last_modified": now,
-                "version": "1.0",
-                "mode": "canvas"
-            },
-            "background": {
-                "type": "none",
-                "color": "#d0d0d0",
-                "spacing": 20,
-                "tile_ref": None
-            },
-            "viewport": {
-                "offset_x": 0.0,
-                "offset_y": 0.0,
-                "scale": 1.0
-            },
-            "strokes": [],
-            "text_objects": [],
-            "image_objects": [],
-            "resources": {}
-        }
-        
-        # Write to disk
-        atomic_write(full_path, json.dumps(canvas_data, indent=2))
+        file_id = canvas.metadata["file_id"]
+        full_path_str = canvas.metadata["last_known_path"]
+        now = canvas.metadata["created_at"]
+        file_dir = str(Path(full_path_str).parent)
         
         # Update db
         cursor = self.db.conn.cursor()
-        file_dir = str(full_path.parent)
-        full_path_str = str(full_path)
         cursor.execute(
             """
             INSERT OR REPLACE INTO canvas_files 

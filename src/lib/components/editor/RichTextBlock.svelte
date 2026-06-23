@@ -11,14 +11,19 @@
 
     import { renderViewHtml, escapeHtml } from "$lib/utils/markdownRenderer";
     import { openUrl } from "@tauri-apps/plugin-opener";
+    import { createLatexPopup, type LatexPopupController } from "./latexPopup";
+    import { featureFlags } from "$lib/stores/featureFlagStore";
 
     interface Props {
         blockId: string;
         initialContent: string;
         notesList: Array<{ noteId: string; noteTitle: string }>;
         onchange: (blockId: string, text: string) => void;
+        onconvert?: (blockId: string, targetType: string) => void;
         onnavigate: (noteId: string, blockId: string | null) => void;
         onlinkstart?: (blockId: string) => void;
+        onmovetonext?: (blockId: string) => void;
+        onmovetoprev?: (blockId: string) => void;
         className?: string;
     }
 
@@ -27,14 +32,21 @@
         initialContent,
         notesList,
         onchange,
+        onconvert,
         onnavigate,
         onlinkstart,
+        onmovetonext,
+        onmovetoprev,
         className = "",
     }: Props = $props();
 
     let editorEl = $state<HTMLElement | null>(null);
+    let wrapperEl = $state<HTMLElement | null>(null);
     let plainText = $state(initialContent);
     let isFocused = $state(false);
+
+    /** LaTeX inline preview popup controller */
+    let latexPopup: LatexPopupController | null = null;
 
     /** Saved cursor/selection offsets for link insertion after modal closes */
     let savedCursorOffset = $state(-1);
@@ -43,10 +55,18 @@
 
     // ── Lifecycle ──────────────────────────────────────────────────────────
 
+    /** Wrapper that passes feature flags to the renderer */
+    function renderView(text: string, notes: typeof notesList): string {
+        let mdTables = true;
+        const unsub = featureFlags.subscribe((f) => { mdTables = f["markdown_tables_enabled"] !== false; });
+        unsub();
+        return renderViewHtml(text, notes, { markdownTables: mdTables });
+    }
+
     $effect(() => {
         const el = editorEl;
         if (el && !isFocused) {
-            el.innerHTML = renderViewHtml(plainText, notesList);
+            el.innerHTML = renderView(plainText, notesList);
         }
     });
 
@@ -54,7 +74,7 @@
         const _list = notesList;
         const el = editorEl;
         if (el && !isFocused) {
-            el.innerHTML = renderViewHtml(plainText, notesList);
+            el.innerHTML = renderView(plainText, notesList);
         }
     });
 
@@ -66,22 +86,133 @@
      * empty <div> elements, causing blank lines to multiply each blur.
      */
     function extractText(container: HTMLElement): string {
-        const divs = container.querySelectorAll(":scope > div");
-        if (divs.length === 0) {
-            // Fallback: no child divs (e.g. single-line content)
+        const children = container.childNodes;
+        if (children.length === 0) {
             return container.textContent ?? "";
         }
-        return Array.from(divs)
-            .map((div) => {
-                // An empty line is represented as <div><br></div>;
-                // its textContent is "\n", so we trim that to "".
-                const txt = div.textContent ?? "";
-                return txt === "\n" ? "" : txt;
-            })
-            .join("\n");
+
+        // Walk ALL child nodes — both bare text nodes and <div> line wrappers
+        const lines: string[] = [];
+        for (const node of children) {
+            if (node.nodeType === Node.TEXT_NODE) {
+                // Bare text node (not inside a <div>)
+                const txt = node.textContent ?? "";
+                if (txt) lines.push(txt);
+            } else if (node.nodeType === Node.ELEMENT_NODE) {
+                const el = node as HTMLElement;
+                if (el.tagName === "DIV") {
+                    // An empty line is <div><br></div>; textContent is "\n"
+                    const txt = el.textContent ?? "";
+                    lines.push(txt === "\n" ? "" : txt);
+                }
+                // Skip other elements (shouldn't appear, but be safe)
+            }
+        }
+        return lines.join("\n");
+    }
+
+    // ── Text editing helpers ───────────────────────────────────────────────
+
+    /** Walk up from selection anchor to find the parent <div> line element */
+    function getCurrentLineDiv(sel: Selection): HTMLDivElement | null {
+        let node: Node | null = sel.anchorNode;
+        while (node && node !== editorEl) {
+            if (
+                node.nodeType === Node.ELEMENT_NODE &&
+                (node as Element).tagName === "DIV" &&
+                node.parentElement === editorEl
+            ) {
+                return node as HTMLDivElement;
+            }
+            node = node.parentNode;
+        }
+        return null;
+    }
+
+    /** Insert text at cursor using execCommand for browser undo integration */
+    function insertTextAtCursor(text: string): void {
+        document.execCommand("insertText", false, text);
+    }
+
+    /** Scroll the nearest scrollable ancestor so the cursor stays visible */
+    function scrollCursorIntoView(): void {
+        requestAnimationFrame(() => {
+            const sel = window.getSelection();
+            if (!sel || sel.rangeCount === 0) return;
+
+            const range = sel.getRangeAt(0);
+            const cursorRect = range.getBoundingClientRect();
+
+            // Walk up to find the scrolling ancestor
+            let scrollEl: HTMLElement | null = editorEl?.parentElement ?? null;
+            while (scrollEl) {
+                const style = window.getComputedStyle(scrollEl);
+                if (style.overflowY === "auto" || style.overflowY === "scroll") break;
+                scrollEl = scrollEl.parentElement;
+            }
+            if (!scrollEl) return;
+
+            const containerRect = scrollEl.getBoundingClientRect();
+            const PADDING = 80;
+
+            if (cursorRect.bottom + PADDING > containerRect.bottom) {
+                scrollEl.scrollBy({
+                    top: cursorRect.bottom + PADDING - containerRect.bottom,
+                    behavior: "smooth",
+                });
+            }
+        });
+    }
+
+    /** Check if cursor is at the very end of a contenteditable element */
+    function isCursorAtEnd(el: HTMLElement): boolean {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return false;
+        const range = sel.getRangeAt(0);
+        if (!range.collapsed) return false;
+        const endRange = document.createRange();
+        endRange.selectNodeContents(el);
+        endRange.collapse(false);
+        return range.compareBoundaryPoints(Range.END_TO_END, endRange) === 0;
+    }
+
+    /** Check if cursor is at the very start of a contenteditable element */
+    function isCursorAtStart(el: HTMLElement): boolean {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return false;
+        const range = sel.getRangeAt(0);
+        if (!range.collapsed) return false;
+        const startRange = document.createRange();
+        startRange.selectNodeContents(el);
+        startRange.collapse(true);
+        return range.compareBoundaryPoints(Range.START_TO_START, startRange) === 0;
     }
 
     // ── Event handlers ─────────────────────────────────────────────────────
+
+    // ── LaTeX popup lifecycle ──────────────────────────────────────────────
+
+    function handleSelectionChange() {
+        if (!isFocused || !editorEl || !latexPopup) return;
+        latexPopup.update(editorEl, plainText);
+    }
+
+    $effect(() => {
+        // Only create the popup if the feature flag is enabled
+        let flagEnabled = false;
+        const unsub = featureFlags.subscribe((f) => {
+            flagEnabled = f["inline_latex_popup_enabled"] !== false;
+        });
+        unsub();
+
+        if (wrapperEl && !latexPopup && flagEnabled) {
+            latexPopup = createLatexPopup(wrapperEl);
+        }
+        return () => {
+            latexPopup?.destroy();
+            latexPopup = null;
+        };
+    });
 
     function handleFocus() {
         isFocused = true;
@@ -102,21 +233,57 @@
             sel.removeAllRanges();
             sel.addRange(range);
         }
+
+        // Start listening for cursor position changes (LaTeX popup)
+        document.addEventListener("selectionchange", handleSelectionChange);
     }
 
     function handleBlur() {
         isFocused = false;
+        document.removeEventListener("selectionchange", handleSelectionChange);
+        latexPopup?.hide();
+
         if (!editorEl) return;
         const raw = extractText(editorEl);
         plainText = raw;
         onchange(blockId, raw);
-        editorEl.innerHTML = renderViewHtml(raw, notesList);
+        editorEl.innerHTML = renderView(raw, notesList);
     }
 
     function handleInput() {
         if (!editorEl) return;
         plainText = extractText(editorEl);
+        
+        if (onconvert) {
+            // Read flags synchronously for the slash-command check
+            let flags: Record<string, boolean> = {};
+            const unsub = featureFlags.subscribe((f) => { flags = f; });
+            unsub();
+
+            const slashEnabled = flags["slash_commands_enabled"] !== false;
+            if (slashEnabled) {
+                const t = plainText.trim();
+                if ((t === '```' || t === '/code') && flags["block_code_enabled"] !== false) {
+                    onconvert(blockId, 'code');
+                    return;
+                } else if ((t === '$$' || t === '/math') && flags["block_latex_enabled"] !== false) {
+                    onconvert(blockId, 'latex');
+                    return;
+                } else if (t === '/todo' && flags["block_todo_enabled"] !== false) {
+                    onconvert(blockId, 'todo');
+                    return;
+                } else if (t === '/canvas' && flags["block_canvas_enabled"] !== false) {
+                    onconvert(blockId, 'canvas');
+                    return;
+                } else if (t === '/table' && flags["block_table_enabled"] !== false) {
+                    onconvert(blockId, 'table');
+                    return;
+                }
+            }
+        }
+        
         onchange(blockId, plainText);
+        scrollCursorIntoView();
     }
 
     /**
@@ -125,40 +292,18 @@
      */
     function handlePaste(e: ClipboardEvent) {
         e.preventDefault();
-        const text = e.clipboardData?.getData("text/plain") ?? "";
+        let text = e.clipboardData?.getData("text/plain") ?? "";
         if (!text) return;
 
-        const sel = window.getSelection();
-        if (!sel || !sel.rangeCount) return;
+        // Normalize Windows (\r\n) and old Mac (\r) line endings to \n
+        text = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 
-        const range = sel.getRangeAt(0);
-        range.deleteContents();
+        // Use execCommand to insert — integrates with browser undo stack
+        // and correctly splits into <div> elements per line
+        document.execCommand("insertText", false, text);
 
-        // Insert plain text, handling newlines by splitting into divs
-        const lines = text.split("\n");
-        const frag = document.createDocumentFragment();
-
-        for (let i = 0; i < lines.length; i++) {
-            if (i === 0) {
-                // First line: just insert text at cursor
-                frag.appendChild(document.createTextNode(lines[i]));
-            } else {
-                // Subsequent lines: create new div elements
-                const div = document.createElement("div");
-                div.textContent = lines[i] || "";
-                if (!lines[i]) div.appendChild(document.createElement("br"));
-                frag.appendChild(div);
-            }
-        }
-
-        range.insertNode(frag);
-
-        // Move cursor to end of inserted content
-        range.collapse(false);
-        sel.removeAllRanges();
-        sel.addRange(range);
-
-        // Sync state
+        // Sync state (the input event fires automatically from execCommand,
+        // but call handleInput() explicitly in case it doesn't)
         if (editorEl) {
             plainText = extractText(editorEl);
             onchange(blockId, plainText);
@@ -202,6 +347,69 @@
      * Issue 1: prevent default so `[[` never appears in the text.
      */
     function handleKeydown(e: KeyboardEvent) {
+        // ── Arrow key block navigation ────────────────────────────────
+        if (e.key === "ArrowDown" && isFocused && editorEl && isCursorAtEnd(editorEl)) {
+            e.preventDefault();
+            onmovetonext?.(blockId);
+            return;
+        }
+        if (e.key === "ArrowUp" && isFocused && editorEl && isCursorAtStart(editorEl)) {
+            e.preventDefault();
+            onmovetoprev?.(blockId);
+            return;
+        }
+
+        // ── Enter: auto-bullet continuation & indent preservation ─────
+        if (e.key === "Enter" && !e.shiftKey && isFocused && editorEl) {
+            const sel = window.getSelection();
+            if (sel && sel.rangeCount > 0) {
+                const lineDiv = getCurrentLineDiv(sel);
+                if (lineDiv) {
+                    const lineText = lineDiv.textContent ?? "";
+                    const bulletMatch = lineText.match(/^(\s*)([-*]|\d+\.)\s/);
+                    const leadingWhitespace = lineText.match(/^(\s+)/)?.[1] ?? "";
+
+                    if (bulletMatch) {
+                        e.preventDefault();
+                        const afterPrefix = lineText.slice(bulletMatch[0].length).trim();
+
+                        if (afterPrefix === "") {
+                            // Empty bullet line: remove the prefix
+                            lineDiv.textContent = "";
+                            lineDiv.appendChild(document.createElement("br"));
+                            const range = document.createRange();
+                            range.setStart(lineDiv, 0);
+                            range.collapse(true);
+                            sel.removeAllRanges();
+                            sel.addRange(range);
+                        } else {
+                            // Continue the list with the same or incremented prefix
+                            let nextPrefix: string;
+                            const numberedMatch = bulletMatch[2].match(/^(\d+)\.?$/);
+                            if (numberedMatch) {
+                                const nextNum = parseInt(numberedMatch[1], 10) + 1;
+                                nextPrefix = bulletMatch[1] + nextNum + ". ";
+                            } else {
+                                nextPrefix = bulletMatch[0];
+                            }
+                            insertTextAtCursor("\n" + nextPrefix);
+                        }
+                        handleInput();
+                        return;
+                    }
+
+                    // No bullet, but has leading whitespace: preserve indentation
+                    if (leadingWhitespace.length > 0) {
+                        e.preventDefault();
+                        insertTextAtCursor("\n" + leadingWhitespace);
+                        handleInput();
+                        return;
+                    }
+                }
+            }
+            // No special handling — let browser create the new div naturally
+        }
+
         // ── Tab indent / Shift+Tab outdent ────────────────────────────
         if (isFocused && editorEl && e.key === "Tab") {
             e.preventDefault();
@@ -392,7 +600,7 @@
         onchange(blockId, plainText);
         // Re-render view mode
         if (editorEl && !isFocused) {
-            editorEl.innerHTML = renderViewHtml(plainText, notesList);
+            editorEl.innerHTML = renderView(plainText, notesList);
         }
     }
 
@@ -415,7 +623,7 @@
         savedSelectionEnd = -1;
         onchange(blockId, plainText);
         if (editorEl && !isFocused) {
-            editorEl.innerHTML = renderViewHtml(plainText, notesList);
+            editorEl.innerHTML = renderView(plainText, notesList);
         }
     }
 
@@ -532,20 +740,22 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div
-    bind:this={editorEl}
-    class="rich-text-block editor-block {className}"
-    contenteditable="true"
-    data-block-id={blockId}
-    onfocus={handleFocus}
-    onblur={handleBlur}
-    oninput={handleInput}
-    onkeydown={handleKeydown}
-    onmousedown={handleMouseDown}
-    onpaste={handlePaste}
-    oncopy={handleCopy}
-    oncut={handleCut}
-></div>
+<div bind:this={wrapperEl} class="rich-text-block-wrapper">
+    <div
+        bind:this={editorEl}
+        class="rich-text-block editor-block {className}"
+        contenteditable="true"
+        data-block-id={blockId}
+        onfocus={handleFocus}
+        onblur={handleBlur}
+        oninput={handleInput}
+        onkeydown={handleKeydown}
+        onmousedown={handleMouseDown}
+        onpaste={handlePaste}
+        oncopy={handleCopy}
+        oncut={handleCut}
+    ></div>
+</div>
 
 <style>
     .rich-text-block {
@@ -698,6 +908,33 @@
         letter-spacing: 0.5px;
     }
 
+    /* ── Markdown Tables rendered in text blocks ─── */
+    :global(.rich-text-block .md-table-wrapper) {
+        margin: 8px 0;
+        overflow-x: auto;
+        border: 1px solid #262626;
+        border-radius: 8px;
+        background: #171717;
+    }
+    :global(.rich-text-block .md-table-wrapper table) {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9em;
+    }
+    :global(.rich-text-block .md-table-wrapper th),
+    :global(.rich-text-block .md-table-wrapper td) {
+        padding: 8px 12px;
+        border: 1px solid #262626;
+        text-align: left;
+    }
+    :global(.rich-text-block .md-table-wrapper th) {
+        background: rgba(255, 255, 255, 0.05);
+        font-weight: 600;
+    }
+    :global(.rich-text-block .md-table-wrapper tr:nth-child(even)) {
+        background: rgba(255, 255, 255, 0.02);
+    }
+
     :global(.rich-text-block .md-bq) {
         display: block;
         border-left: 3px solid #f97316;
@@ -792,5 +1029,49 @@
         color: #e06c75;
         font-style: italic;
         font-size: 0.875em;
+    }
+
+    /* ── LaTeX inline popup ─────────────────────────────────────── */
+    .rich-text-block-wrapper {
+        position: relative;
+    }
+
+    :global(.latex-inline-popup) {
+        background: #1a1a2e;
+        border: 1px solid rgba(139, 92, 246, 0.3);
+        border-radius: 10px;
+        padding: 10px 14px;
+        box-shadow:
+            0 8px 32px rgba(0, 0, 0, 0.5),
+            0 0 0 1px rgba(139, 92, 246, 0.1),
+            inset 0 1px 0 rgba(255, 255, 255, 0.04);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+    }
+
+    :global(.latex-inline-popup .latex-popup-content) {
+        color: #e2e8f0;
+        font-size: 1.05em;
+        line-height: 1.5;
+        text-align: center;
+    }
+
+    :global(.latex-inline-popup .latex-popup-content .katex) {
+        font-size: 1.15em;
+    }
+
+    :global(.latex-inline-popup .latex-popup-content .katex-display) {
+        margin: 2px 0;
+    }
+
+    :global(.latex-inline-popup .latex-popup-error) {
+        color: #f87171;
+        font-size: 0.8em;
+        font-style: italic;
+        font-family: "Fira Code", monospace;
+        padding: 2px 4px;
+        max-width: 320px;
+        word-break: break-word;
+        opacity: 0.85;
     }
 </style>

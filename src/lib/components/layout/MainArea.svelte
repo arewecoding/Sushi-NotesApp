@@ -24,8 +24,22 @@
         PanelLeftOpen,
         PanelLeftClose,
         Loader2,
+        ChevronLeft,
+        ChevronRight,
+        Plus,
+        Maximize,
+        Trash2,
+        AlignLeft,
+        AlignCenter,
+        AlignRight,
+        ArrowDownUp,
+        Download,
+        Rows,
+        Columns,
+        PaintBucket
     } from "lucide-svelte";
     import { isRightPanelOpen, isLeftPanelOpen } from "$lib/stores/layoutStore";
+    import { pdfNavState } from "$lib/stores/pdfNavStore";
     import {
         activeNoteContent,
         isLoadingNote,
@@ -61,9 +75,12 @@
         endBlockDrag,
     } from "$lib/stores/blockDragStore";
     import { currentView } from "$lib/stores/viewStore";
+    import { activeTableToolbar } from "$lib/stores/tableToolbarStore";
     import InfiniteCanvas from "$lib/components/canvas/InfiniteCanvas.svelte";
     import NotebookCanvasPlaceholder from "$lib/components/canvas/NotebookCanvasPlaceholder.svelte";
     import CanvasBlock from "$lib/components/editor/CanvasBlock.svelte";
+    import TableBlock from "$lib/components/editor/TableBlock.svelte";
+    import PDFViewer from "$lib/components/pdf/PDFViewer.svelte";
 
     // Track which note and version we've initialized for
     let initializedNoteId: string | null = null;
@@ -243,6 +260,20 @@
         triggerSave();
     }
 
+    function convertBlock(blockId: string, targetType: string) {
+        const block = currentBlocks.find(b => b.blockId === blockId);
+        if (block) {
+            block.type = targetType;
+            if (targetType === "code") {
+                blockLanguages[blockId] = "plaintext";
+            }
+            // Clear content for blocks that use the shortcut triggers
+            blockContents[blockId] = "";
+            triggerSave();
+            rerenderBlocks();
+        }
+    }
+
     /** Called by LinkedBlock's onchange — receives plain text with [[links]] preserved. */
     function handleLinkedBlockChange(blockId: string, text: string) {
         blockContents[blockId] = text;
@@ -292,6 +323,19 @@
         triggerSave();
     }
 
+    function handleTableBlockChange(updatedBlock: any) {
+        if ($activeNoteId !== initializedNoteId) return;
+        const blockId = updatedBlock.blockId || updatedBlock.block_id;
+        const index = currentBlocks.findIndex((b) => b.blockId === blockId);
+        if (index !== -1) {
+            currentBlocks[index] = { ...updatedBlock, blockId };
+            blockContents[blockId] = "";
+            triggerSave();
+        } else {
+            console.error("[TableBlock] handleTableBlockChange: block not found in currentBlocks", blockId);
+        }
+    }
+
     /** Navigate to a linked note (and optionally scroll to a block). */
     async function handleNavigate(noteId: string, blockId: string | null) {
         await loadNote(noteId);
@@ -310,20 +354,27 @@
         if (!initializedNoteId) return;
         
         // Build blocks array from our non-reactive storage
-        const blocksToSave = currentBlocks.map((block) => ({
-            ...block,
-            data: {
-                ...block.data,
-                content: blockContents[block.blockId] || block.data?.content,
-                code:
-                    block.type === "code"
-                        ? blockContents[block.blockId]
-                        : block.data?.code,
-                ...(block.type === "code"
-                    ? { language: blockLanguages[block.blockId] || "plaintext" }
-                    : {}),
-            },
-        }));
+        const blocksToSave = currentBlocks.map((block) => {
+            // Table and canvas blocks own their data completely —
+            // don't inject content/code fields into them.
+            if (block.type === "table" || block.type === "canvas") {
+                return { ...block };
+            }
+            return {
+                ...block,
+                data: {
+                    ...block.data,
+                    content: blockContents[block.blockId] || block.data?.content,
+                    code:
+                        block.type === "code"
+                            ? blockContents[block.blockId]
+                            : block.data?.code,
+                    ...(block.type === "code"
+                        ? { language: blockLanguages[block.blockId] || "plaintext" }
+                        : {}),
+                },
+            };
+        });
         saveNoteContentDebounced(initializedNoteId, currentTitle, blocksToSave);
     }
 
@@ -423,11 +474,72 @@
             reorderBlock(from, to);
         }
     }
+
+    // ── Global keyboard shortcuts ─────────────────────────────────────────
+
+    function handleGlobalKeydown(e: KeyboardEvent): void {
+        // Ctrl+Enter: insert a new text block below the focused block
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+            e.preventDefault();
+            if (!focusedBlock) return;
+            const idx = currentBlocks.findIndex(
+                (b) => b.blockId === focusedBlock!.id,
+            );
+            if (idx < 0) return;
+            insertBlockAt(idx + 1, "text");
+        }
+    }
+
+    // ── Arrow key block navigation ────────────────────────────────────────
+
+    function handleMoveToNext(blockId: string): void {
+        const idx = currentBlocks.findIndex((b) => b.blockId === blockId);
+        if (idx < 0 || idx >= currentBlocks.length - 1) return;
+
+        const nextBlock = currentBlocks[idx + 1];
+        const nextEl = document.querySelector<HTMLElement>(
+            `[data-block-id="${nextBlock.blockId}"]`,
+        );
+        if (nextEl) {
+            nextEl.focus();
+            // Delay cursor placement: handleFocus rebuilds innerHTML first
+            requestAnimationFrame(() => {
+                const range = document.createRange();
+                const sel = window.getSelection();
+                range.selectNodeContents(nextEl);
+                range.collapse(true);
+                sel?.removeAllRanges();
+                sel?.addRange(range);
+            });
+        }
+    }
+
+    function handleMoveToPrev(blockId: string): void {
+        const idx = currentBlocks.findIndex((b) => b.blockId === blockId);
+        if (idx <= 0) return;
+
+        const prevBlock = currentBlocks[idx - 1];
+        const prevEl = document.querySelector<HTMLElement>(
+            `[data-block-id="${prevBlock.blockId}"]`,
+        );
+        if (prevEl) {
+            prevEl.focus();
+            // Delay cursor placement: handleFocus rebuilds innerHTML first
+            requestAnimationFrame(() => {
+                const range = document.createRange();
+                const sel = window.getSelection();
+                range.selectNodeContents(prevEl);
+                range.collapse(false);
+                sel?.removeAllRanges();
+                sel?.addRange(range);
+            });
+        }
+    }
 </script>
 
-<svelte:window onmouseup={handleBlockMouseUp} />
+<svelte:window onmouseup={handleBlockMouseUp} onkeydown={handleGlobalKeydown} />
 
-<div class="h-screen flex-grow bg-neutral-900 flex flex-col font-mono">
+<div class="h-screen flex-grow bg-neutral-900 flex flex-col font-mono min-w-0">
     <!-- Editor Toolbar -->
     <div class="h-12 border-b border-neutral-800 flex items-center px-6 gap-2">
         <button
@@ -443,7 +555,172 @@
         </button>
         <div class="w-px h-4 bg-neutral-800 mx-1"></div>
 
-        {#if focusedBlock?.type === "text" || focusedBlock?.type === "todo"}
+        {#if $currentView.type === 'pdf'}
+            <!-- ── PDF toolbar ── -->
+            {#if $pdfNavState}
+                {@const nav = $pdfNavState}
+                <div class="pdf-top-bar" style="display: flex; align-items: center; gap: 8px;">
+                    <!-- Page navigation -->
+                    <div class="page-nav" style="display: flex; align-items: center; gap: 4px;">
+                        <button class="toolbar-fmt-btn" onclick={nav.goPrev} disabled={nav.pageNum === 0}>
+                            <ChevronLeft size={16}/>
+                        </button>
+                        <input
+                            type="number"
+                            value={nav.pageNum + 1}
+                            min="1"
+                            max={nav.pageCount}
+                            onchange={(e) => nav.goToPage(parseInt(e.currentTarget.value) - 1)}
+                            class="font-mono text-xs"
+                            style="width: 48px; height: 24px; text-align: center; background: #1a1a1a; border: 1px solid #333; color: white; border-radius: 4px;"
+                        />
+                        <span class="text-xs text-neutral-400">/ {nav.pageCount}</span>
+                        <button class="toolbar-fmt-btn" onclick={nav.goNext} disabled={nav.pageNum === nav.pageCount - 1}>
+                            <ChevronRight size={16}/>
+                        </button>
+                    </div>
+
+                    <!-- Zoom controls -->
+                    <div class="zoom-controls" style="display: flex; align-items: center; gap: 4px; margin-left: 12px;">
+                        <button class="toolbar-fmt-btn" onclick={() => nav.setZoom(nav.zoomLevel * 0.9)}>
+                            <Minus size={14}/>
+                        </button>
+                        
+                        <div style="display: flex; align-items: center;">
+                            <input
+                                type="number"
+                                value={Math.round(nav.zoomLevel * 100)}
+                                min="10"
+                                max="400"
+                                onchange={(e) => nav.setZoom(parseInt(e.currentTarget.value) / 100)}
+                                class="font-mono text-xs"
+                                style="width: 48px; height: 24px; text-align: center; background: #1a1a1a; border: 1px solid #333; color: white; border-radius: 4px; border-right: none; border-top-right-radius: 0; border-bottom-right-radius: 0;"
+                            />
+                            <span class="font-mono" style="background: #1a1a1a; border: 1px solid #333; padding-right: 6px; font-size: 12px; height: 24px; line-height: 22px; color: #a3a3a3; border-left: none; border-top-right-radius: 4px; border-bottom-right-radius: 4px;">%</span>
+                        </div>
+                        
+                        <select onchange={(e) => {
+                            const val = e.currentTarget.value;
+                            if (val === 'fit-page') nav.fitToPage();
+                            else if (val === 'fit-width') nav.fitToWidth();
+                            else nav.setZoom(parseFloat(val));
+                            e.currentTarget.value = ''; // reset dropdown after selection
+                        }} class="font-mono focus:outline-none" style="background: #1a1a1a; border: 1px solid #333; color: white; border-radius: 4px; height: 24px; padding: 0 4px; font-size: 12px;">
+                            <option value="" disabled selected>Zoom</option>
+                            <option value="fit-page">Fit Page</option>
+                            <option value="fit-width">Fit Width</option>
+                            <option value="2">200%</option>
+                            <option value="1.5">150%</option>
+                            <option value="1">100%</option>
+                            <option value="0.75">75%</option>
+                            <option value="0.5">50%</option>
+                            <option value="0.25">25%</option>
+                        </select>
+                        
+                        <button class="toolbar-fmt-btn" onclick={() => nav.setZoom(nav.zoomLevel * 1.1)}>
+                            <Plus size={14}/>
+                        </button>
+                    </div>
+
+                    <!-- View mode toggle (Phase 13.5) -->
+                    {#if nav.toggleViewMode}
+                        <div class="view-mode-toggle" role="group"
+                             style="display: flex; gap: 2px; margin-left: 8px; border-left: 1px solid #333; padding-left: 8px;">
+                            <button class="toolbar-fmt-btn"
+                                    class:active-view-mode={nav.viewMode === 'single_page'}
+                                    onclick={() => nav.toggleViewMode()}
+                                    title="Single page">
+                                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
+                                     stroke="currentColor" stroke-width="1.5">
+                                    <rect x="3" y="2" width="10" height="12" rx="1"/>
+                                </svg>
+                            </button>
+                            <button class="toolbar-fmt-btn"
+                                    class:active-view-mode={nav.viewMode === 'continuous'}
+                                    onclick={() => nav.toggleViewMode()}
+                                    title="Continuous scroll">
+                                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
+                                     stroke="currentColor" stroke-width="1.5">
+                                    <rect x="3" y="1" width="10" height="6" rx="1"/>
+                                    <rect x="3" y="9" width="10" height="6" rx="1"/>
+                                </svg>
+                            </button>
+                        </div>
+                    {/if}
+                </div>
+            {:else}
+                <span class="text-xs text-neutral-500 italic select-none">Loading PDF...</span>
+            {/if}
+        {:else if focusedBlock?.type === "table" && $activeTableToolbar}
+            {@const tb = $activeTableToolbar}
+            <!-- ── Table toolbar ── -->
+            <div class="table-toolbar flex items-center gap-1 overflow-x-auto w-full h-full text-neutral-300" onmousedown={(e) => {
+                if ((e.target as HTMLElement).tagName !== 'SELECT') e.preventDefault();
+            }}>
+                <button class="px-2 py-1.5 flex items-center gap-1.5 hover:bg-neutral-800 font-medium text-xs rounded transition-colors whitespace-nowrap" onclick={() => tb.addRow('below')} title="Add Row Below"><Rows size={14} class="text-neutral-400" /> Row</button>
+                <button class="px-2 py-1.5 flex items-center gap-1.5 hover:bg-neutral-800 font-medium text-xs rounded transition-colors whitespace-nowrap" onclick={() => tb.addCol('right')} title="Add Column Right"><Columns size={14} class="text-neutral-400" /> Col</button>
+                
+                <div class="w-px h-4 bg-neutral-800 mx-1 flex-shrink-0"></div>
+                
+                <button class="px-2 py-1.5 flex items-center gap-1.5 hover:bg-red-500/10 hover:text-red-400 text-xs rounded transition-colors disabled:opacity-50 whitespace-nowrap group" onclick={tb.deleteRow} disabled={!tb.canDeleteRow} title="Delete Row"><Trash2 size={14} class="text-neutral-500 group-hover:text-red-400 transition-colors" /> Row</button>
+                <button class="px-2 py-1.5 flex items-center gap-1.5 hover:bg-red-500/10 hover:text-red-400 text-xs rounded transition-colors disabled:opacity-50 whitespace-nowrap group" onclick={tb.deleteCol} disabled={!tb.canDeleteCol} title="Delete Column"><Trash2 size={14} class="text-neutral-500 group-hover:text-red-400 transition-colors" /> Col</button>
+                
+                <div class="w-px h-4 bg-neutral-800 mx-1 flex-shrink-0"></div>
+                
+                <!-- Align group -->
+                <div class="flex items-center gap-0.5 flex-shrink-0 bg-neutral-800/50 p-0.5 rounded-md">
+                    <button class="w-6 h-6 flex items-center justify-center hover:bg-neutral-700 rounded-sm disabled:opacity-50 transition-colors" onclick={() => tb.setAlign('left')} disabled={!tb.hasSelectedCell} title="Align Left"><AlignLeft size={14} /></button>
+                    <button class="w-6 h-6 flex items-center justify-center hover:bg-neutral-700 rounded-sm disabled:opacity-50 transition-colors" onclick={() => tb.setAlign('center')} disabled={!tb.hasSelectedCell} title="Align Center"><AlignCenter size={14} /></button>
+                    <button class="w-6 h-6 flex items-center justify-center hover:bg-neutral-700 rounded-sm disabled:opacity-50 transition-colors" onclick={() => tb.setAlign('right')} disabled={!tb.hasSelectedCell} title="Align Right"><AlignRight size={14} /></button>
+                </div>
+                
+                <div class="w-px h-4 bg-neutral-800 mx-1 flex-shrink-0"></div>
+                
+                <!-- Type Selector -->
+                <select
+                    class="bg-neutral-800/50 border border-neutral-700/50 px-2 py-1 min-w-[80px] outline-none text-xs rounded-md hover:bg-neutral-700 transition-colors cursor-pointer flex-shrink-0 focus:border-blue-500/50"
+                    disabled={!tb.hasSelectedCell}
+                    value={tb.selectedColType}
+                    onchange={(e) => tb.setType(e.currentTarget.value as any)}
+                    title="Column Type"
+                >
+                    <option value="text" class="bg-neutral-900 text-neutral-200">Text</option>
+                    <option value="number" class="bg-neutral-900 text-neutral-200">Number</option>
+                    <option value="checkbox" class="bg-neutral-900 text-neutral-200">Check</option>
+                    <option value="select" class="bg-neutral-900 text-neutral-200">Select</option>
+                </select>
+                
+                <div class="w-px h-4 bg-neutral-800 mx-1 flex-shrink-0"></div>
+                
+                <button class="px-2 py-1.5 flex items-center gap-1.5 text-xs hover:bg-neutral-800 rounded transition-colors disabled:opacity-50 whitespace-nowrap {tb.isSortColSelected ? 'text-blue-400 bg-blue-500/10' : ''}" onclick={tb.cycleSort} disabled={!tb.hasSelectedCell} title="Sort Column">
+                    <ArrowDownUp size={14} class={tb.isSortColSelected ? 'text-blue-400' : 'text-neutral-400'} />
+                    Sort {tb.isSortColSelected ? (tb.sortDir === 'asc' ? '↑' : '↓') : ''}
+                </button>
+                {#if tb.isSortActive}
+                    <button class="px-2 py-1 text-xs text-blue-500 font-bold hover:bg-blue-500/10 rounded transition-colors whitespace-nowrap" onclick={tb.applySort} title="Apply Sort permanently">Apply</button>
+                    <button class="px-1 text-xs text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800 rounded transition-colors flex-shrink-0" onclick={tb.clearSort} title="Clear Sort">✕</button>
+                {/if}
+                
+                <div class="w-px h-4 bg-neutral-800 mx-1 flex-shrink-0"></div>
+                
+                <div class="flex items-center gap-0.5 flex-shrink-0">
+                    <button class="px-2 py-1.5 flex items-center gap-1 text-xs rounded transition-colors {tb.hasHeaderRow ? 'bg-blue-500/10 text-blue-400' : 'hover:bg-neutral-800 text-neutral-400'}" onclick={() => tb.toggleProp('has_header_row')} title="Toggle Header Row">
+                        <Rows size={14} /> Head
+                    </button>
+                    <button class="px-2 py-1.5 flex items-center gap-1 text-xs rounded transition-colors {tb.stripeRows ? 'bg-blue-500/10 text-blue-400' : 'hover:bg-neutral-800 text-neutral-400'}" onclick={() => tb.toggleProp('stripe_rows')} title="Toggle Stripes">
+                        <PaintBucket size={14} /> Stripe
+                    </button>
+                </div>
+                
+                <div class="flex-1"></div>
+                
+                <div class="flex items-center gap-1 mr-2">
+                    <button class="px-2 py-1.5 flex items-center gap-1.5 text-xs hover:bg-neutral-800 text-neutral-400 hover:text-neutral-200 rounded transition-colors whitespace-nowrap" onclick={() => tb.exportTable('markdown')} title="Export Markdown"><Download size={14} /> MD</button>
+                    <button class="px-2 py-1.5 flex items-center gap-1.5 text-xs hover:bg-neutral-800 text-neutral-400 hover:text-neutral-200 rounded transition-colors whitespace-nowrap" onclick={() => tb.exportTable('csv')} title="Export CSV"><Download size={14} /> CSV</button>
+                </div>
+            </div>
+
+        {:else if focusedBlock?.type === "text" || focusedBlock?.type === "todo"}
             <!-- ── Text / Markdown toolbar ── -->
             <button
                 class="toolbar-fmt-btn"
@@ -620,8 +897,15 @@
         <div class="flex-grow flex flex-col overflow-hidden w-full h-full">
             <InfiniteCanvas canvasId={$currentView.canvasId} filePath={$currentView.filePath} />
         </div>
+    {:else if $currentView.type === "pdf"}
+        <div class="flex-grow flex flex-col overflow-hidden w-full h-full">
+            {#key $currentView.filePath}
+                <PDFViewer filePath={$currentView.filePath} />
+            {/key}
+        </div>
     {:else}
-        <div class="flex-grow overflow-y-auto p-12 max-w-4xl mx-auto w-full editor-content-area">
+        <div class="flex-grow overflow-y-auto editor-content-area">
+        <div class="p-12 max-w-4xl mx-auto w-full">
             {#if $currentView.type === "book"}
                 <NotebookCanvasPlaceholder bookId={$currentView.bookId} filePath={$currentView.filePath} />
             {:else if $isLoadingNote}
@@ -747,8 +1031,11 @@
                                         notesList={$notesList}
                                         className="text-neutral-300 p-3"
                                         onchange={handleLinkedBlockChange}
+                                        onconvert={convertBlock}
                                         onnavigate={handleNavigate}
                                         onlinkstart={handleLinkStart}
+                                        onmovetonext={handleMoveToNext}
+                                        onmovetoprev={handleMoveToPrev}
                                     />
                                 {:else if block.type === "code"}
                                     <CodeBlock
@@ -780,6 +1067,7 @@
                                             notesList={$notesList}
                                             className="text-neutral-300 flex-1"
                                             onchange={handleLinkedBlockChange}
+                                            onconvert={convertBlock}
                                             onnavigate={handleNavigate}
                                             onlinkstart={handleLinkStart}
                                         />
@@ -800,6 +1088,15 @@
                                         noteId={initializedNoteId!}
                                         initialData={block.data as any}
                                         onchange={handleCanvasBlockChange}
+                                    />
+                                {:else if block.type === "table"}
+                                    <TableBlock 
+                                        block={block as any} 
+                                        noteId={initializedNoteId!} 
+                                        on:change={(e) => handleTableBlockChange(e.detail)}
+                                        on:focus={() => handleBlockFocusIn(block.blockId, block.type)}
+                                        on:blur={handleBlockFocusOut}
+                                        on:delete={() => requestDeleteBlock(block.blockId)}
                                     />
                                 {:else}
                                     <div
@@ -826,6 +1123,7 @@
         {:else}
             <div class="text-neutral-500 text-center py-8">Loading note...</div>
         {/if}
+    </div>
     </div>
 {/if}
 </div>
@@ -877,6 +1175,11 @@
     .toolbar-fmt-btn:active {
         background: rgba(249, 115, 22, 0.15);
         color: #f97316;
+    }
+    .toolbar-fmt-btn.active-view-mode {
+        background: #2d2d2d;
+        color: #f3f4f6;
+        box-shadow: inset 0 0 0 1px #404040;
     }
 
     .blocks-container {

@@ -28,13 +28,22 @@ function renderBaseLayer(
     baseCtx.setTransform(dpr * scale, 0, 0, dpr * scale, ox * dpr, oy * dpr);
   }
 
+  // In Finite mode, clip all rendering to the page rectangle
+  if (state.pageClip) {
+    baseCtx.save();
+    baseCtx.beginPath();
+    baseCtx.rect(0, 0, state.pageClip.w, state.pageClip.h);
+    baseCtx.clip();
+  }
+
   for (const obj of state.objects) {
     if (obj.object_type === 'stroke') {
       const stroke = obj as StrokeData;
       if (state.highlightedIds && state.highlightedIds.has(stroke.id)) continue;
 
       const isSelected = state.selectedIds && state.selectedIds.has(stroke.id);
-      if (isSelected && state.liveTransform && state.selectionBounds) {
+      const isImmovable = !!(stroke.metadata?.immovable || (stroke.metadata instanceof Map ? stroke.metadata.get('immovable') : false));
+      if (isSelected && state.liveTransform && state.selectionBounds && !isImmovable) {
         baseCtx.save();
         const { x, y, w, h } = state.selectionBounds;
         const cx = x + w / 2;
@@ -57,6 +66,7 @@ function renderBaseLayer(
       if (!isBeingEdited && !t.content) continue;
 
       const isSelected = state.selectedIds && state.selectedIds.has(t.id);
+      const isImmovable = !!(t.metadata?.immovable || (t.metadata instanceof Map ? t.metadata.get('immovable') : false));
 
       // Even for edited text, we need to measure bounds for accurate selection box
       // Set up the font context for measurement
@@ -88,7 +98,7 @@ function renderBaseLayer(
       // Skip visual rendering for the text being actively edited (overlay handles it)
       if (isBeingEdited) continue;
 
-      if (isSelected && state.liveTransform && state.selectionBounds) {
+      if (isSelected && state.liveTransform && state.selectionBounds && !isImmovable) {
         baseCtx.save();
         const { x, y, w, h } = state.selectionBounds;
         const scx = x + w / 2;
@@ -133,7 +143,7 @@ function renderBaseLayer(
 
       baseCtx.restore();
 
-      if (isSelected && state.liveTransform && state.selectionBounds) {
+      if (isSelected && state.liveTransform && state.selectionBounds && !isImmovable) {
         baseCtx.restore();
       }
 
@@ -144,8 +154,9 @@ function renderBaseLayer(
       if (!cachedImg) continue;
 
       const isSelected = state.selectedIds && state.selectedIds.has(img.id);
+      const isImmovable = !!(img.metadata?.immovable || (img.metadata instanceof Map ? img.metadata.get('immovable') : false));
 
-      if (isSelected && state.liveTransform && state.selectionBounds) {
+      if (isSelected && state.liveTransform && state.selectionBounds && !isImmovable) {
         baseCtx.save();
         const { x, y, w, h } = state.selectionBounds;
         const scx = x + w / 2;
@@ -172,10 +183,15 @@ function renderBaseLayer(
 
       baseCtx.restore();
 
-      if (isSelected && state.liveTransform && state.selectionBounds) {
+      if (isSelected && state.liveTransform && state.selectionBounds && !isImmovable) {
         baseCtx.restore();
       }
     }
+  }
+
+  // Restore page clip context if it was applied
+  if (state.pageClip) {
+    baseCtx.restore();
   }
 
   return boundsUpdates;
@@ -194,6 +210,14 @@ export function renderActiveLayer(
   if (viewport) {
     const [ox, oy, scale] = viewport;
     activeCtx.setTransform(dpr * scale, 0, 0, dpr * scale, ox * dpr, oy * dpr);
+  }
+
+  // In Finite mode, clip the active stroke preview to the page boundary
+  if (state.pageClip) {
+    activeCtx.save();
+    activeCtx.beginPath();
+    activeCtx.rect(0, 0, state.pageClip.w, state.pageClip.h);
+    activeCtx.clip();
   }
 
   if (state.activeOutline && state.activeOutline.length >= 4) {
@@ -217,6 +241,11 @@ export function renderActiveLayer(
 
   if (state.eraserPos && state.rawPointerScreen && state.eraserRadius) {
     drawEraserCursor(activeCtx, state.rawPointerScreen, state.eraserRadius, dpr);
+  }
+
+  // Restore page clip before switching to screen-space for selection overlays
+  if (state.pageClip) {
+    activeCtx.restore();
   }
 
   activeCtx.save();
@@ -249,16 +278,24 @@ export function renderActiveLayer(
     activeCtx.scale(scX, scY);
     activeCtx.translate(tx * vScale - b.w/2, ty * vScale - b.h/2);
 
-    activeCtx.strokeStyle = RENDER.SELECTION_COLOR;
+    const color = state.hasImmovable ? "#f59e0b" : RENDER.SELECTION_COLOR;
+
+    activeCtx.strokeStyle = color;
     activeCtx.lineWidth = 1.5;
     activeCtx.setLineDash([5, 3]);
     activeCtx.strokeRect(0, 0, b.w, b.h);
     activeCtx.setLineDash([]);
 
+    if (state.hasImmovable) {
+        activeCtx.fillStyle = color;
+        activeCtx.font = "14px sans-serif";
+        activeCtx.fillText("🔒", b.w + 4, 4);
+    }
+
     const handles = getResizeHandlePositions(b.w, b.h);
     for (const h of handles) {
       activeCtx.fillStyle = '#ffffff';
-      activeCtx.strokeStyle = RENDER.SELECTION_COLOR;
+      activeCtx.strokeStyle = color;
       activeCtx.lineWidth = 1.5;
       activeCtx.beginPath();
       activeCtx.rect(h.x - 4, h.y - 4, 8, 8);
@@ -270,7 +307,7 @@ export function renderActiveLayer(
     activeCtx.beginPath();
     activeCtx.arc(b.w / 2, -ROTATE_HANDLE_OFFSET, 5, 0, Math.PI * 2);
     activeCtx.fillStyle = '#ffffff';
-    activeCtx.strokeStyle = RENDER.SELECTION_COLOR;
+    activeCtx.strokeStyle = color;
     activeCtx.lineWidth = 1.5;
     activeCtx.fill();
     activeCtx.stroke();
@@ -278,7 +315,7 @@ export function renderActiveLayer(
     activeCtx.beginPath();
     activeCtx.moveTo(b.w / 2, 0);
     activeCtx.lineTo(b.w / 2, -ROTATE_HANDLE_OFFSET + 5);
-    activeCtx.strokeStyle = RENDER.SELECTION_COLOR;
+    activeCtx.strokeStyle = color;
     activeCtx.lineWidth = 1;
     activeCtx.stroke();
 
@@ -289,12 +326,14 @@ export function renderActiveLayer(
 }
 
 export function renderFrame(state: RenderState, viewport?: [number, number, number]): Array<{ id: number; w: number; h: number }> {
+  console.log(`[RENDER TRACE] Rendering frame. baseDirty: ${state.baseDirty}. Objects: ${state.objects.length}`);
   let boundsUpdates: Array<{ id: number; w: number; h: number }> = [];
   if (state.baseDirty) {
     boundsUpdates = renderBaseLayer(state.baseCtx, state, viewport);
     state.baseDirty = false;
   }
   renderActiveLayer(state.activeCtx, state, viewport);
+
   return boundsUpdates;
 }
 

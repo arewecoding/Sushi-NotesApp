@@ -22,8 +22,9 @@ from pytauri import AppHandle, Manager, Emitter, builder_factory, context_factor
 from sushi.commands import commands  # noqa: E402
 from sushi.vault_service import VaultService  # noqa: E402
 from sushi.rag_service import RAGService  # noqa: E402
+from sushi.pdf_service import PDFService  # noqa: E402
 from sushi.logger import sys_log, LogSource, LogLevel  # noqa: E402
-from sushi.models import VaultReadyPayload  # noqa: E402
+from sushi.models import StartupProgressPayload  # noqa: E402
 
 
 # ==========================================
@@ -62,6 +63,26 @@ _CONFIG_DIR = Path(__file__).parent.parent.parent
 
 
 # ==========================================
+# Startup Progress Emitter
+# ==========================================
+
+
+def _emit_progress(app_handle: AppHandle, stage: str, message: str) -> None:
+    """Emit a startup_progress event to the frontend loading screen."""
+    done = stage == "ready"
+    try:
+        Emitter.emit(
+            app_handle,
+            "startup_progress",
+            StartupProgressPayload(stage=stage, message=message, done=done),
+        )
+    except Exception as e:
+        sys_log.log(
+            LogSource.SYSTEM, LogLevel.ERROR, f"Failed to emit startup_progress: {e}"
+        )
+
+
+# ==========================================
 # App Lifecycle
 # ==========================================
 
@@ -71,6 +92,9 @@ def setup(app_handle: AppHandle) -> None:
     Setup callback to initialize VaultService and RAGService during app startup.
     Called by PyTauri before the app window opens.
     """
+    # ── 0. Python environment ready ──────────────────────────────────────────
+    _emit_progress(app_handle, "python_env", "Python environment ready")
+
     # ── 1. VaultService ─────────────────────────────────────────────────────
     sys_log.log(
         LogSource.SYSTEM, LogLevel.INFO, f"Setting up VaultService at: {VAULT_PATH}"
@@ -98,6 +122,8 @@ def setup(app_handle: AppHandle) -> None:
         LogSource.SYSTEM, LogLevel.INFO, "VaultService registered as managed state"
     )
 
+    _emit_progress(app_handle, "vault_scan", "Vault index ready")
+
     # ── 2. RAGService ────────────────────────────────────────────────────────
     sys_log.log(LogSource.SYSTEM, LogLevel.INFO, "Initializing RAGService...")
 
@@ -108,6 +134,8 @@ def setup(app_handle: AppHandle) -> None:
     sys_log.log(
         LogSource.SYSTEM, LogLevel.INFO, "RAGService registered as managed state"
     )
+
+    _emit_progress(app_handle, "rag_init", "Knowledge engine ready")
 
     # ── 2b. Wire FileIndex into RAGService for search title resolution ────
     rag_service.set_file_index(vault_service.db)
@@ -135,14 +163,24 @@ def setup(app_handle: AppHandle) -> None:
         "RAG incremental-indexing hook wired into VaultWatcher.",
     )
 
-    # ── 4. Signal frontend that backend is ready ─────────────────────────────
-    try:
-        Emitter.emit(app_handle, "vault-ready", VaultReadyPayload())
-        sys_log.log(LogSource.SYSTEM, LogLevel.INFO, "Emitted vault-ready event")
-    except Exception as e:
-        sys_log.log(
-            LogSource.SYSTEM, LogLevel.ERROR, f"Failed to emit vault-ready: {e}"
-        )
+    _emit_progress(app_handle, "rag_wiring", "Search pipeline wired")
+
+    # ── 5. PDFService ────────────────────────────────────────────────────────
+    sys_log.log(LogSource.SYSTEM, LogLevel.INFO, "Initializing PDFService...")
+
+    pdf_service = PDFService(
+        vault_path=VAULT_PATH,
+        resource_manager=vault_service.resource_manager,
+    )
+
+    Manager.manage(app_handle, pdf_service)
+    sys_log.log(
+        LogSource.SYSTEM, LogLevel.INFO, "PDFService registered as managed state"
+    )
+
+    # ── 6. Signal frontend that backend is ready ─────────────────────────────
+    _emit_progress(app_handle, "ready", "Ready")
+    sys_log.log(LogSource.SYSTEM, LogLevel.INFO, "Startup complete — emitted ready")
 
 
 def main() -> int:
@@ -155,3 +193,4 @@ def main() -> int:
         )
         exit_code = app.run_return()
         return exit_code
+

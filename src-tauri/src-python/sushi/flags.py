@@ -16,13 +16,31 @@ FLAGS_PATH = Path.home() / ".sushi" / "flags.json"
 _flags: dict[str, Any] = {}
 
 DEFAULT_FLAGS = {
-    "select_tool_enabled": True,
-    "text_tool_enabled": False,
-    "image_import_enabled": False,
+    # ── Editor: Block types ──────────────────────────────────────
+    "block_text_enabled": True,
+    "block_code_enabled": True,
+    "block_table_enabled": True,        # Dedicated TableBlock component
+    "block_todo_enabled": True,
+    "block_latex_enabled": True,
+    "block_canvas_enabled": True,
+    "block_image_enabled": True,
+
+    # ── Editor: Features ─────────────────────────────────────────
+    "inline_latex_popup_enabled": True,  # Live KaTeX preview while typing
+    "markdown_tables_enabled": False,    # Render |...| tables in text blocks
+    "slash_commands_enabled": True,      # /code, /table, etc. in text blocks
+
+    # ── Canvas: Tools ────────────────────────────────────────────
+    "canvas_select_tool_enabled": True,
+    "canvas_text_tool_enabled": False,
+    "canvas_image_import_enabled": False,
+    "canvas_shape_recognition_enabled": False,
+    "canvas_background_patterns_enabled": True,
+
+    # ── Modules ──────────────────────────────────────────────────
     "jbook_enabled": False,
-    "shape_recognition_enabled": False,
     "pdf_annotation_enabled": False,
-    "ml_calibration_enabled": False,
+    "rag_enabled": True,
 }
 
 
@@ -52,6 +70,26 @@ def write_default_flags() -> None:
     log.info("default_flags_written", path=str(FLAGS_PATH))
 
 
-def flag(name: str, default: bool = False) -> bool:
-    """Check whether a feature flag is enabled."""
-    return bool(_flags.get(name, default))
+def flag(name: str, default: bool | None = None) -> bool:
+    """Check whether a feature flag is enabled.
+
+    Lookup order: user overrides (_flags) → DEFAULT_FLAGS → `default` param.
+    """
+    if name in _flags:
+        return bool(_flags[name])
+    if name in DEFAULT_FLAGS:
+        return bool(DEFAULT_FLAGS[name])
+    if default is not None:
+        return default
+    return False
+
+
+def get_all_flags() -> dict[str, Any]:
+    """Return the merged flag dict: defaults + user overrides.
+
+    This is the payload sent to the frontend via IPC.
+    """
+    merged = dict(DEFAULT_FLAGS)
+    merged.update(_flags)
+    return merged
+

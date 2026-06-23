@@ -215,7 +215,9 @@
                 const code = update.state.doc.toString();
                 lastDoc = code;
                 onchange(blockId, code);
-                updateFirstLine(code);
+                // Only update firstLine when collapsed — avoids reactive
+                // re-renders during active editing that cause focus loss
+                if (collapsed) updateFirstLine(code);
             }
         });
 
@@ -275,6 +277,9 @@
                 indentOnInput(),
                 bracketMatching(),
                 closeBrackets(),
+
+                // Line wrapping: visual wrap without duplicating line numbers
+                EditorView.lineWrapping,
 
                 // Language (dynamic via compartment)
                 langCompartment.of(getLangExtension(currentLang)),
@@ -358,6 +363,10 @@
     // ── Collapse ──────────────────────────────────────────────────────────────
 
     function toggleCollapse() {
+        if (!collapsed) {
+            // About to collapse — refresh the preview line from latest content
+            updateFirstLine(lastDoc);
+        }
         collapsed = !collapsed;
     }
 
@@ -593,6 +602,7 @@
     .code-editor-container {
         max-height: 400px;
         overflow-y: auto;
+        overscroll-behavior: contain;
         border-radius: 0 0 8px 8px;
     }
 
@@ -618,6 +628,7 @@
     :global(.code-editor-container .cm-scroller) {
         font-family: "Fira Code", "Cascadia Code", "JetBrains Mono", monospace;
         font-size: 13px;
+        overscroll-behavior: contain;
     }
     :global(.code-editor-container .cm-scroller::-webkit-scrollbar) {
         width: 8px;
