@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import CanvasBlock from '$lib/components/editor/CanvasBlock.svelte';
-  import { activeNoteId } from '$lib/stores/notesStore';
+  import CanvasBlock from '$lib/features/editor/components/CanvasBlock.svelte';
+  import { activeNoteId } from '$lib/features/notes/notesStore';
 
   onMount(() => {
     activeNoteId.set('mock-note');
