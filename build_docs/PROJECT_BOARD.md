@@ -37,7 +37,6 @@ New, untriaged work goes here.
 | SUSHI-009 | P2 | Maintainability | Split oversized responsibility centers | Separate command and UI domains without breaking dependency direction |
 | SUSHI-010 | P2 | Documentation | Replace template root README | Document product, prerequisites, setup, configuration, checks, and architecture links |
 | SUSHI-011 | P2 | Toolchain | Align supported Python and package-manager policy | Reconcile Python constraints and standardize npm/pnpm usage across local and CI workflows |
-| SUSHI-022 | P0 | AI platform | Implement truthful grounded chat boundary | Inject retrieval/history/completion ports; route coherent health/query capabilities; return typed errors, citations, and truthful metrics |
 | SUSHI-023 | P1 | AI reliability | Add resilient conversation sessions | Bounded persistence; unique run IDs; timeout; cancellation; retry classification; correlation and isolation tests |
 | SUSHI-024 | P1 | RAG integrity | Make indexing correct under rebuild and concurrency | Idempotent transactional rebuild; graph reload/update; single index writer; correct statistics; shutdown/recovery tests |
 | SUSHI-025 | P1 | Observability | Consolidate production diagnostics | One structured rotating pipeline; correct sources; redaction; correlation IDs; crash handling; support export; logging tests |
@@ -54,6 +53,7 @@ New, untriaged work goes here.
 |---|---|---|---|---|---|
 | SUSHI-020 | Codex | 2026-07-12 | AI security | Remove exposed credentials and unify AI configuration | Tracked default removed and shared precedence tests added; secure secret storage and owner rotation remain |
 | SUSHI-030 | Codex | 2026-07-12 | Backend boundaries | Separate domains from the Tauri composition root | Moving lifecycle/bootstrap out of package import and adding ordinary-CPython import tests |
+| SUSHI-022 | Codex | 2026-07-12 | AI platform | Implement truthful grounded chat boundary | Typed RAG retrieval/evidence extraction in progress; chat use case and IPC wiring follow |
 
 ## Blocked
 

@@ -8,7 +8,6 @@ commands or directly from Python.
 
 import logging
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -19,28 +18,12 @@ from .graph import KnowledgeGraph, TraversalResult
 from .indexer import Indexer, IndexerDaemon
 from .llm import LLMClient, LLMResponse
 from .reranker import Reranker
+from .results import PipelineResult, RagEvidence, RagRetrievalResult
 from .router import AgenticRouter, RetrievalStrategy
 from .schema import HyperParams, RAGConfig, RAGDatabase
 from .search import HybridSearch
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass
-class PipelineResult:
-    """Full result from a RAG query pipeline run."""
-
-    answer: str
-    strategy: str
-    query_original: str
-    query_optimized: str
-    blocks_retrieved: int
-    blocks_reranked: int
-    blocks_in_context: int
-    context_truncated: bool
-    llm_model: str
-    llm_usage: dict
-    latency: dict = field(default_factory=dict)  # Stage → seconds
 
 
 class RAGPipeline:
@@ -79,12 +62,8 @@ class RAGPipeline:
         )
         self.daemon: IndexerDaemon | None = None
 
-    def query(self, query: str) -> PipelineResult:
-        """
-        Run the full RAG pipeline for a user query.
-
-        This is the main entry point — wire this up to a PyTauri @command.
-        """
+    def retrieve(self, query: str) -> RagRetrievalResult:
+        """Retrieve and assemble the note evidence for one query."""
         latency: dict[str, float] = {}
 
         # ── Stage 1: Route and optimize the query ────────────────────────
@@ -106,17 +85,22 @@ class RAGPipeline:
         latency["retrieval"] = time.time() - t0
 
         if not candidates:
-            return PipelineResult(
-                answer="No relevant notes found for your query.",
+            context = AssembledContext(
+                context_text="",
+                block_ids=[],
+                total_tokens_est=0,
+                truncated=False,
+                metadata={"strategy": routing.strategy.value, "nodes_included": 0},
+            )
+            latency["total"] = sum(latency.values())
+            return RagRetrievalResult(
                 strategy=routing.strategy.value,
                 query_original=query,
                 query_optimized=optimized_query,
+                context=context,
+                evidence=(),
                 blocks_retrieved=0,
                 blocks_reranked=0,
-                blocks_in_context=0,
-                context_truncated=False,
-                llm_model=self.config.llm_model,
-                llm_usage={},
                 latency=latency,
             )
 
@@ -156,26 +140,119 @@ class RAGPipeline:
 
         latency["assembly"] = time.time() - t0
 
+        reranked_by_id = {item.block_id: item for item in reranked}
+        traversal_scores = (
+            traversal.node_scores
+            if routing.strategy == RetrievalStrategy.CONTEXTUAL_TRAVERSAL
+            else {}
+        )
+        evidence = self._build_evidence(
+            context.block_ids,
+            reranked_by_id,
+            traversal_scores,
+        )
+        latency["total"] = sum(latency.values())
+
+        return RagRetrievalResult(
+            query_original=query,
+            query_optimized=optimized_query,
+            strategy=routing.strategy.value,
+            context=context,
+            evidence=evidence,
+            blocks_retrieved=len(candidates),
+            blocks_reranked=len(reranked),
+            latency=latency,
+        )
+
+    def synthesize(self, retrieval: RagRetrievalResult) -> LLMResponse:
+        """Generate an answer from previously assembled note evidence."""
+        return self.llm.synthesize(retrieval.context)
+
+    def query(self, query: str) -> PipelineResult:
+        """Compatibility wrapper that retrieves and synthesizes one answer."""
+        retrieval = self.retrieve(query)
+
+        if not retrieval.evidence:
+            return PipelineResult(
+                answer="No relevant notes found for your query.",
+                strategy=retrieval.strategy,
+                query_original=retrieval.query_original,
+                query_optimized=retrieval.query_optimized,
+                blocks_retrieved=retrieval.blocks_retrieved,
+                blocks_reranked=retrieval.blocks_reranked,
+                blocks_in_context=0,
+                context_truncated=retrieval.context.truncated,
+                llm_model=self.config.llm_model,
+                llm_usage={},
+                latency=retrieval.latency,
+                evidence=(),
+            )
+
         # ── Stage 5: LLM Synthesis ───────────────────────────────────────
         t0 = time.time()
-        llm_response = self.llm.synthesize(context)
+        llm_response = self.synthesize(retrieval)
+        latency = {
+            key: value
+            for key, value in retrieval.latency.items()
+            if key != "total"
+        }
         latency["llm"] = time.time() - t0
-
         latency["total"] = sum(latency.values())
 
         return PipelineResult(
             answer=llm_response.answer,
-            strategy=routing.strategy.value,
-            query_original=query,
-            query_optimized=optimized_query,
-            blocks_retrieved=len(candidates),
-            blocks_reranked=len(reranked),
-            blocks_in_context=len(context.block_ids),
-            context_truncated=context.truncated,
+            strategy=retrieval.strategy,
+            query_original=retrieval.query_original,
+            query_optimized=retrieval.query_optimized,
+            blocks_retrieved=retrieval.blocks_retrieved,
+            blocks_reranked=retrieval.blocks_reranked,
+            blocks_in_context=len(retrieval.evidence),
+            context_truncated=retrieval.context.truncated,
             llm_model=llm_response.model,
             llm_usage=llm_response.usage,
             latency=latency,
+            evidence=retrieval.evidence,
         )
+
+    def _build_evidence(
+        self,
+        block_ids: list[str],
+        reranked_by_id: dict[str, Any],
+        traversal_scores: dict[str, float],
+    ) -> tuple[RagEvidence, ...]:
+        """Return evidence in the exact order used by the assembled context."""
+        evidence: list[RagEvidence] = []
+
+        for block_id in block_ids:
+            reranked = reranked_by_id.get(block_id)
+            if reranked is not None:
+                evidence.append(
+                    RagEvidence(
+                        block_id=reranked.block_id,
+                        note_id=reranked.note_id,
+                        note_path=reranked.note_path,
+                        content=reranked.content,
+                        block_type=reranked.block_type,
+                        relevance_score=float(reranked.rerank_score),
+                    )
+                )
+                continue
+
+            block = self.db.get_block(block_id)
+            if block is None:
+                continue
+            evidence.append(
+                RagEvidence(
+                    block_id=block_id,
+                    note_id=block["note_id"],
+                    note_path=block["note_path"],
+                    content=block["content"],
+                    block_type=block["block_type"],
+                    relevance_score=float(traversal_scores.get(block_id, 0.0)),
+                )
+            )
+
+        return tuple(evidence)
 
     # ── Index management commands ──────────────────────────────────────────
 
