@@ -36,8 +36,8 @@
     } from "$lib/features/file-tree/fileTreeStore";
     import { refreshTree } from "$lib/features/file-tree/fileTreeStore";
     import { dragItem, dragOverDir, startDrag } from "$lib/features/file-tree/dragStore";
-    import ContextMenu from "../ContextMenu.svelte";
-    import ConfirmDialog from "../ConfirmDialog.svelte";
+    import ContextMenu from "$lib/shared/components/ContextMenu.svelte";
+    import ConfirmDialog from "$lib/shared/components/ConfirmDialog.svelte";
     import FileTreeNode from "$lib/features/file-tree/FileTreeNode.svelte";
     import { openFile } from "$lib/app/state/viewStore";
     import { canvasInvoke } from "$lib/ipc/clients/canvasApi";

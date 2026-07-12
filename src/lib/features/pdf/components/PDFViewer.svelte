@@ -21,7 +21,7 @@
         injectPdfContent,
         loadPageAnnotation,
     } from './pdfViewerLogic';
-    import ContextMenu from '../ContextMenu.svelte';
+    import ContextMenu from '$lib/shared/components/ContextMenu.svelte';
     import ContinuousScrollView from './ContinuousScrollView.svelte';
     import { pdfNavState } from "$lib/features/pdf/pdfNavStore";
     import { registerBeforeSwitchHook, unregisterBeforeSwitchHook } from '$lib/app/state/viewStore';

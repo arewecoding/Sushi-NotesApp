@@ -31,7 +31,7 @@
     endDrag,
   } from "$lib/features/file-tree/dragStore";
   import FileTreeNode from "$lib/features/file-tree/FileTreeNode.svelte";
-  import ContextMenu from "../ContextMenu.svelte";
+  import ContextMenu from "$lib/shared/components/ContextMenu.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
 
