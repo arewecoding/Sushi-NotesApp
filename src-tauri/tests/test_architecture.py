@@ -93,6 +93,17 @@ class ArchitectureTests(unittest.TestCase):
         }
         self.assertEqual(expected_modules, CHECKER.facade_command_modules())
 
+    def test_command_modules_import_structlog_when_configuring_logger(self) -> None:
+        command_dir = (
+            ROOT / "src-tauri" / "src-python" / "sushi" / "ipc" / "commands"
+        )
+        violations: list[str] = []
+        for path in command_dir.glob("*.py"):
+            content = path.read_text(encoding="utf-8")
+            if "structlog.get_logger" in content and "import structlog" not in content:
+                violations.append(path.name)
+        self.assertEqual([], violations)
+
     def test_pdf_compatibility_modules_remain_available(self) -> None:
         package = ROOT / "src-tauri" / "src-python" / "sushi"
         service = (package / "pdf_service.py").read_text(encoding="utf-8")

@@ -1,5 +1,7 @@
 """Diagnostics IPC command handlers."""
 
+import structlog
+
 from sushi.models import LogErrorPayload, FrontendLogPayload, ok
 from sushi.ipc.registry import commands
 

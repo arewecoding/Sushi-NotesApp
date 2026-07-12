@@ -1,5 +1,7 @@
 """Pdf IPC command handlers."""
 
+import structlog
+
 from pytauri import AppHandle, Manager
 from sushi.models import OpenPdfRequest, RenderPdfPageRequest, SavePdfAnnotationRequest, LoadPdfAnnotationRequest, ClosePdfRequest, GetPageSizesRequest, ok, err, LOAD_FAILED, PDF_NOT_FOUND, PDF_RENDER_FAILED, PDF_ANNOTATION_SAVE_FAILED
 from sushi.pdf_service import PDFService

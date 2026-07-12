@@ -1,5 +1,7 @@
 """Canvas IPC command handlers."""
 
+import structlog
+
 from pytauri import AppHandle, Manager
 from sushi.vault_service import VaultService
 from sushi.models import ok, err, SAVE_FAILED, CANVAS_NOT_FOUND, LOAD_FAILED, NOTE_NOT_FOUND, CreateCanvasFileRequest, OpenCanvasFileRequest, SaveCanvasFileRequest, DeleteCanvasFileRequest, RenameCanvasFileRequest, GetResourcePathRequest, SaveCanvasBlockRequest, LoadCanvasBlockRequest

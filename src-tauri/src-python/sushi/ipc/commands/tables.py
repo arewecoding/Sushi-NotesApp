@@ -1,5 +1,7 @@
 """Tables IPC command handlers."""
 
+import structlog
+
 from pytauri import AppHandle
 from sushi.models import ParseCSVPayload, ExportCSVPayload, ExportMarkdownPayload, ok, err
 from sushi.ipc.registry import commands
