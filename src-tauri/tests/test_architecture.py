@@ -107,6 +107,15 @@ class ArchitectureTests(unittest.TestCase):
         self.assertIn("sushi.domains.rag.service", service)
         self.assertIn("sushi.domains.rag.schema", schema)
 
+    def test_agent_compatibility_modules_remain_available(self) -> None:
+        package = ROOT / "src-tauri" / "src-python" / "sushi"
+        service = (package / "agent_service.py").read_text(encoding="utf-8")
+        system = (package / "agent_system" / "__init__.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("sushi.domains.agents.service", service)
+        self.assertIn("sushi.domains.agents", system)
+
 
 if __name__ == "__main__":
     unittest.main()

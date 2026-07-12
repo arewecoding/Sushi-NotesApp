@@ -22,6 +22,8 @@ dependencies = [
     "numpy >= 1.24.0",
     # PDF rendering & text extraction
     "pymupdf >= 1.24",
+    "openai-agents>=0.18.0",
+    "pydantic-settings>=2.11.0",
 ]
 
 [project.entry-points.pytauri]

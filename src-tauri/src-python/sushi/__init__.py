@@ -23,6 +23,7 @@ from sushi.commands import commands  # noqa: E402
 from sushi.vault_service import VaultService  # noqa: E402
 from sushi.rag_service import RAGService  # noqa: E402
 from sushi.pdf_service import PDFService  # noqa: E402
+from sushi.agent_service import AgentService  # noqa: E402
 from sushi.logger import sys_log, LogSource, LogLevel  # noqa: E402
 from sushi.models import StartupProgressPayload  # noqa: E402
 
@@ -178,7 +179,18 @@ def setup(app_handle: AppHandle) -> None:
         LogSource.SYSTEM, LogLevel.INFO, "PDFService registered as managed state"
     )
 
-    # ── 6. Signal frontend that backend is ready ─────────────────────────────
+    # ── 6. AgentService ──────────────────────────────────────────────────────
+    sys_log.log(LogSource.SYSTEM, LogLevel.INFO, "Initializing AgentService...")
+
+    agent_service = AgentService(app_handle)
+    agent_service.start()
+
+    Manager.manage(app_handle, agent_service)
+    sys_log.log(
+        LogSource.SYSTEM, LogLevel.INFO, "AgentService registered as managed state"
+    )
+
+    # ── 7. Signal frontend that backend is ready ─────────────────────────────
     _emit_progress(app_handle, "ready", "Ready")
     sys_log.log(LogSource.SYSTEM, LogLevel.INFO, "Startup complete — emitted ready")
 

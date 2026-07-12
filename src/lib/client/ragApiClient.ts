@@ -12,6 +12,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 export interface RagQueryRequest {
     query: string;
+    sessionId?: string;
 }
 
 export interface RagQueryResponse {
@@ -54,9 +55,10 @@ export interface RagStatusResponse {
  */
 export async function ragQuery(
     query: string,
+    sessionId: string = "default_session",
     options?: InvokeOptions
 ): Promise<RagQueryResponse> {
-    return await pyInvoke("rag_query", { query }, options);
+    return await pyInvoke("rag_query", { query, sessionId }, options);
 }
 
 /**

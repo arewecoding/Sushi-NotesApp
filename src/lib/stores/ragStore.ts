@@ -35,6 +35,7 @@ export const chatHistory = writable<ChatMessage[]>([]);
 export const isRagLoading = writable(false);
 export const isIndexBuilding = writable(false);
 export const ragStatusData = writable<RagStatusResponse | null>(null);
+export const currentSessionId = writable<string>(crypto.randomUUID());
 
 // ── Actions ───────────────────────────────────────────────────────────────
 
@@ -55,7 +56,8 @@ export async function sendRagQuery(userMessage: string): Promise<void> {
     isRagLoading.set(true);
 
     try {
-        const result: RagQueryResponse = await ragQuery(userMessage.trim());
+        const sessionId = get(currentSessionId);
+        const result: RagQueryResponse = await ragQuery(userMessage.trim(), sessionId);
 
         const assistantMsg: ChatMessage = {
             id: crypto.randomUUID(),
@@ -152,4 +154,5 @@ export async function refreshRagStatus(): Promise<void> {
  */
 export function clearChat(): void {
     chatHistory.set([]);
+    currentSessionId.set(crypto.randomUUID());
 }

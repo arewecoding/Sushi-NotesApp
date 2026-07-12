@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+from agents import Agent, Runner, AsyncOpenAI, OpenAIChatCompletionsModel, set_tracing_disabled
+
+from sushi.domains.agents.system.agent.agent.common.schemas import RunRequest, RunResponse
+from sushi.domains.agents.system.agent.agent.llm.factory import LLMRuntimeFactory
+from sushi.domains.agents.system.agent.agent.settings import Settings
+
+set_tracing_disabled(disabled=True)
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class OrchestratorRunResult:
+    """Result of one non-streaming orchestrator run."""
+    response: RunResponse
+
+
+class OrchestratorAgent:
+    """Base Orchestrator Agent powered by OpenAI Agents SDK."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._llm = LLMRuntimeFactory(settings)
+        self._llm.configure_sdk_defaults()
+
+    def _build_agent(self) -> Agent:
+        """Construct the core SDK agent with base instructions."""
+        api_key = self._settings.openai.api_key.get_secret_value() if self._settings.openai.api_key else None
+        client = AsyncOpenAI(api_key=api_key, base_url=self._settings.openai.base_url)
+        model = OpenAIChatCompletionsModel(model=self._settings.openai.model, openai_client=client)
+
+        return Agent(
+            name="Orchestrator",
+            instructions="You are the orchestrator for the Vadapav/Sushi Notes App. You help users manage their local notes.",
+            tools=[],  # Setup tools later
+            handoffs=[], # Setup handoffs later
+            model=model
+        )
+
+    async def run(self, request: RunRequest) -> RunResponse:
+        """Run one request through the orchestrator synchronously (blocking)."""
+
+        try:
+            agent = self._build_agent()
+
+            # Using non-streaming runner for base setup
+            result = await Runner.run(
+                agent,
+                input=request.message,
+                max_turns=self._settings.openai.max_turns
+            )
+
+            final_output = result.final_output
+            final_text = final_output if isinstance(final_output, str) else str(final_output)
+
+            return RunResponse(
+                run_id="orch_run_" + request.session_id[:8], # Simplified ID
+                session_id=request.session_id,
+                status="completed",
+                output_text=final_text,
+                summary="Completed by orchestrator."
+            )
+
+        except Exception as e:
+            logger.exception("Orchestrator run failed")
+            return RunResponse(
+                run_id="orch_run_err",
+                session_id=request.session_id,
+                status="failed",
+                output_text=f"**Run failed:** {str(e)}",
+                error_code="backend_unavailable"
+            )

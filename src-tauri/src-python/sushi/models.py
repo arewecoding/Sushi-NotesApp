@@ -285,6 +285,7 @@ class RagQueryRequest(PyTauriModel):
     """Ask the RAG pipeline a natural-language question over the notes vault."""
 
     query: str
+    session_id: str = "default_session"
 
 
 class RagQueryResponse(PyTauriModel):
