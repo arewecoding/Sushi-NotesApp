@@ -116,6 +116,23 @@ class ArchitectureTests(unittest.TestCase):
         self.assertIn("sushi.domains.agents.service", service)
         self.assertIn("sushi.domains.agents", system)
 
+    def test_note_vault_compatibility_modules_remain_available(self) -> None:
+        package = ROOT / "src-tauri" / "src-python" / "sushi"
+        expected_targets = {
+            "vault_service.py": "sushi.domains.vault.service",
+            "cache_db.py": "sushi.domains.vault.index",
+            "watcher.py": "sushi.domains.vault.watcher",
+            "resource_manager.py": "sushi.domains.vault.resources",
+            "filesys.py": "sushi.infrastructure.filesystem",
+            "migrations.py": "sushi.domains.notes.migrations",
+            "block_factory.py": "sushi.domains.notes.block_factory",
+            "file_models.py": "sushi.domains.notes.models",
+        }
+        for filename, target in expected_targets.items():
+            with self.subTest(filename=filename):
+                content = (package / filename).read_text(encoding="utf-8")
+                self.assertIn(target, content)
+
 
 if __name__ == "__main__":
     unittest.main()
