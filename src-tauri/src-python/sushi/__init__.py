@@ -24,6 +24,10 @@ from sushi.vault_service import VaultService  # noqa: E402
 from sushi.rag_service import RAGService  # noqa: E402
 from sushi.pdf_service import PDFService  # noqa: E402
 from sushi.agent_service import AgentService  # noqa: E402
+from sushi.domains.agents.system.agent.agent.settings import (  # noqa: E402
+    AgentConfigurationError,
+    Settings as AgentSettings,
+)
 from sushi.logger import sys_log, LogSource, LogLevel  # noqa: E402
 from sushi.models import StartupProgressPayload  # noqa: E402
 
@@ -182,7 +186,15 @@ def setup(app_handle: AppHandle) -> None:
     # ── 6. AgentService ──────────────────────────────────────────────────────
     sys_log.log(LogSource.SYSTEM, LogLevel.INFO, "Initializing AgentService...")
 
-    agent_service = AgentService(app_handle)
+    try:
+        agent_settings = AgentSettings.from_config_dir(_CONFIG_DIR)
+    except AgentConfigurationError as exc:
+        # Agent/RAG features are optional. Keep core note editing available and
+        # report a safe filename-level configuration error without secret data.
+        sys_log.log(LogSource.SYSTEM, LogLevel.WARNING, str(exc))
+        agent_settings = AgentSettings()
+
+    agent_service = AgentService(agent_settings)
     agent_service.start()
 
     Manager.manage(app_handle, agent_service)

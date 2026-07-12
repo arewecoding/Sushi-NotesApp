@@ -37,7 +37,6 @@ New, untriaged work goes here.
 | SUSHI-009 | P2 | Maintainability | Split oversized responsibility centers | Separate command and UI domains without breaking dependency direction |
 | SUSHI-010 | P2 | Documentation | Replace template root README | Document product, prerequisites, setup, configuration, checks, and architecture links |
 | SUSHI-011 | P2 | Toolchain | Align supported Python and package-manager policy | Reconcile Python constraints and standardize npm/pnpm usage across local and CI workflows |
-| SUSHI-020 | P0 | AI security | Remove exposed credentials and unify AI configuration | Remove tracked defaults; introduce secure secret storage; use one typed credential/model source for RAG and chat; add regression tests; owner rotates credentials |
 | SUSHI-021 | P0 | AI reliability | Make agent dependencies deterministic | Pin verified SDK combination; refresh lock; sync dev/embedded environments; add offline usage-schema smoke test |
 | SUSHI-022 | P0 | AI platform | Implement truthful grounded chat boundary | Inject retrieval/history/completion ports; route coherent health/query capabilities; return typed errors, citations, and truthful metrics |
 | SUSHI-023 | P1 | AI reliability | Add resilient conversation sessions | Bounded persistence; unique run IDs; timeout; cancellation; retry classification; correlation and isolation tests |
@@ -55,7 +54,7 @@ New, untriaged work goes here.
 
 | ID | Owner | Started | Project | Issue | Notes |
 |---|---|---|---|---|---|
-| — | — | — | No active items | — |
+| SUSHI-020 | Codex | 2026-07-12 | AI security | Remove exposed credentials and unify AI configuration | Tracked default removed and shared precedence tests added; secure secret storage and owner rotation remain |
 
 ## Blocked
 

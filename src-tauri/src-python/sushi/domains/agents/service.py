@@ -4,9 +4,6 @@ Sushi Agent Service
 Wraps the OpenAI Agents SDK orchestrator.
 """
 import structlog
-from typing import Optional
-
-from pytauri import AppHandle
 
 from sushi.domains.agents.system.agent.agent.settings import Settings
 from sushi.domains.agents.system.agent.agent.agents.orchestrator.agent import OrchestratorAgent
@@ -20,9 +17,8 @@ class AgentService:
     Lifecycle wrapper around the OpenAI Agents SDK Orchestrator.
     """
 
-    def __init__(self, app_handle: AppHandle) -> None:
-        self.app_handle = app_handle
-        self._settings = Settings()
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
         self._orchestrator = OrchestratorAgent(self._settings)
 
     def start(self) -> None:
