@@ -93,6 +93,13 @@ class ArchitectureTests(unittest.TestCase):
         }
         self.assertEqual(expected_modules, CHECKER.facade_command_modules())
 
+    def test_pdf_compatibility_modules_remain_available(self) -> None:
+        package = ROOT / "src-tauri" / "src-python" / "sushi"
+        service = (package / "pdf_service.py").read_text(encoding="utf-8")
+        registry = (package / "pdf_registry.py").read_text(encoding="utf-8")
+        self.assertIn("sushi.domains.pdf.service", service)
+        self.assertIn("sushi.domains.pdf.registry", registry)
+
 
 if __name__ == "__main__":
     unittest.main()
