@@ -1,0 +1,31 @@
+"""Regression tests for an import-safe production package."""
+
+from __future__ import annotations
+
+import importlib
+import sys
+import unittest
+
+
+class PackageImportTests(unittest.TestCase):
+    def test_importing_sushi_does_not_load_tauri_or_bootstrap(self) -> None:
+        sys.modules.pop("sushi", None)
+        package = importlib.import_module("sushi")
+
+        self.assertEqual((), package.__all__)
+        self.assertNotIn("sushi.bootstrap", sys.modules)
+        self.assertNotIn("pytauri", sys.modules)
+
+    def test_domain_contracts_can_be_imported_without_tauri(self) -> None:
+        schemas = importlib.import_module(
+            "sushi.domains.agents.system.agent.agent.common.schemas"
+        )
+
+        request = schemas.RunRequest(message="hello")
+        self.assertEqual("hello", request.message)
+        self.assertNotIn("sushi.bootstrap", sys.modules)
+        self.assertNotIn("pytauri", sys.modules)
+
+
+if __name__ == "__main__":
+    unittest.main()

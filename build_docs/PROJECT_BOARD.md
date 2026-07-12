@@ -45,7 +45,6 @@ New, untriaged work goes here.
 | SUSHI-027 | P1 | Frontend quality | Clear diagnostics and add frontend tests | Zero Svelte errors/warnings; formatter/linter; component, controller, and IPC contract tests |
 | SUSHI-028 | P1 | Chat UX | Harden chat state, errors, sources, and accessibility | Testable state machine; stale-response guard; retry/cancel/settings actions; citations; safe rendering; ARIA patterns |
 | SUSHI-029 | P2 | UI system | Establish an enterprise visual system | Semantic tokens and reusable primitives; improve typography/contrast/responsiveness; visual regression coverage |
-| SUSHI-030 | P2 | Backend boundaries | Separate domains from the Tauri composition root | Import-safe use cases and injected platform adapters; production-domain import tests |
 | SUSHI-031 | P0 | Production configuration | Resolve app paths and resources portably | Use OS app config/data/log paths; copy defaults; migrate legacy files; remove developer fallback; installed-layout tests |
 | SUSHI-032 | P1 | Desktop security | Harden the Tauri boundary | Restrictive CSP; scoped asset protocol; least-privilege plugin capabilities; security tests |
 
@@ -54,6 +53,7 @@ New, untriaged work goes here.
 | ID | Owner | Started | Project | Issue | Notes |
 |---|---|---|---|---|---|
 | SUSHI-020 | Codex | 2026-07-12 | AI security | Remove exposed credentials and unify AI configuration | Tracked default removed and shared precedence tests added; secure secret storage and owner rotation remain |
+| SUSHI-030 | Codex | 2026-07-12 | Backend boundaries | Separate domains from the Tauri composition root | Moving lifecycle/bootstrap out of package import and adding ordinary-CPython import tests |
 
 ## Blocked
 
