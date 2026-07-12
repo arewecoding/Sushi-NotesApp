@@ -40,6 +40,17 @@ pnpm tauri build --config="src-tauri/tauri.bundle.json" -- -- --profile bundle-r
 ## Final Working Build Workflow
 To build the application correctly in the future, run these commands in PowerShell:
 
+### For Development (`tauri dev`)
+When running in dev mode, the compiled `sushi.exe` needs to find the Python DLLs at runtime. Ensure your python virtual environment is activated, then add the bundled Python to your PATH before running dev:
+```powershell
+# Make sure .venv is activated first!
+$pyPath = (Resolve-Path "src-tauri\pyembed\python").Path
+$env:PATH = "$pyPath;" + $env:PATH
+$env:PYO3_PYTHON = "$pyPath\python.exe"
+pnpm tauri dev
+```
+
+### For Release (`tauri build`)
 ```powershell
 # 1. Point PyO3 to the bundled Python (Prevents version mismatch)
 $env:PYO3_PYTHON = (Resolve-Path "src-tauri\pyembed\python\python.exe").Path

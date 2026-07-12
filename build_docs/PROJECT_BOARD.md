@@ -37,11 +37,6 @@ New, untriaged work goes here.
 | SUSHI-009 | P2 | Maintainability | Split oversized responsibility centers | Separate command and UI domains without breaking dependency direction |
 | SUSHI-010 | P2 | Documentation | Replace template root README | Document product, prerequisites, setup, configuration, checks, and architecture links |
 | SUSHI-011 | P2 | Toolchain | Align supported Python and package-manager policy | Reconcile Python constraints and standardize npm/pnpm usage across local and CI workflows |
-| SUSHI-014 | P1 | Code organization | Split Python IPC commands by domain | Preserve one registry, all command names, payloads, and generated frontend types |
-| SUSHI-015 | P1 | Code organization | Extract self-contained Python domains | Migrate PDF, then RAG and agents with compatibility imports and tests |
-| SUSHI-016 | P1 | Code organization | Extract notes and vault domains | First add data-integrity coverage; then separate models, services, repositories, watcher, and infrastructure |
-| SUSHI-017 | P2 | Code organization | Reorganize frontend into vertical feature slices | Migrate search/settings first and notes editor last; preserve typed IPC boundary |
-| SUSHI-018 | P2 | Code organization | Clean Rust shell and evaluate canvas grouping | Remove template command; keep shell thin; group canvas modules only where coupling supports it |
 
 ## In progress
 
@@ -62,6 +57,10 @@ New, untriaged work goes here.
 | SUSHI-012 | 2026-07-12 | Repository clarity | Establish engineering memory and official documentation structure | `build_docs/README.md`, `documentation/README.md`, and the permanent codebase assessment |
 | SUSHI-013 | 2026-07-12 | Code organization | Establish architecture guardrails | Target architecture, static dependency checker, 46-command surface guard, and passing unittest smoke tests |
 | SUSHI-014 | 2026-07-12 | Code organization | Split Python IPC commands by domain | Eleven domain modules, one registry, compatibility facade, and exact command-surface tests |
+| SUSHI-015 | 2026-07-12 | Code organization | Extract self-contained Python domains | PDF, RAG, and agent domain packages with compatibility imports; commits `69d3487`, `b0d4964`, and `efce93a` |
+| SUSHI-016 | 2026-07-12 | Code organization | Extract notes and vault domains | Notes, vault, and filesystem packages with compatibility coverage; commit `8ed9184` |
+| SUSHI-017 | 2026-07-12 | Code organization | Reorganize frontend into vertical feature slices | Feature, app, shared, and IPC packages; static boundary tests; commit `0cfb4b8` |
+| SUSHI-018 | 2026-07-12 | Code organization | Clean Rust shell and evaluate canvas grouping | Builder/Python bootstrap modules, passing Cargo check, and canvas organization decision; commit `b5e447a` |
 
 ## Projects
 
