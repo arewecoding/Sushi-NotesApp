@@ -37,7 +37,6 @@ New, untriaged work goes here.
 | SUSHI-009 | P2 | Maintainability | Split oversized responsibility centers | Separate command and UI domains without breaking dependency direction |
 | SUSHI-010 | P2 | Documentation | Replace template root README | Document product, prerequisites, setup, configuration, checks, and architecture links |
 | SUSHI-011 | P2 | Toolchain | Align supported Python and package-manager policy | Reconcile Python constraints and standardize npm/pnpm usage across local and CI workflows |
-| SUSHI-021 | P0 | AI reliability | Make agent dependencies deterministic | Pin verified SDK combination; refresh lock; sync dev/embedded environments; add offline usage-schema smoke test |
 | SUSHI-022 | P0 | AI platform | Implement truthful grounded chat boundary | Inject retrieval/history/completion ports; route coherent health/query capabilities; return typed errors, citations, and truthful metrics |
 | SUSHI-023 | P1 | AI reliability | Add resilient conversation sessions | Bounded persistence; unique run IDs; timeout; cancellation; retry classification; correlation and isolation tests |
 | SUSHI-024 | P1 | RAG integrity | Make indexing correct under rebuild and concurrency | Idempotent transactional rebuild; graph reload/update; single index writer; correct statistics; shutdown/recovery tests |
@@ -74,6 +73,7 @@ New, untriaged work goes here.
 | SUSHI-017 | 2026-07-12 | Code organization | Reorganize frontend into vertical feature slices | Feature, app, shared, and IPC packages; static boundary tests; commit `0cfb4b8` |
 | SUSHI-018 | 2026-07-12 | Code organization | Clean Rust shell and evaluate canvas grouping | Builder/Python bootstrap modules, passing Cargo check, and canvas organization decision; commit `b5e447a` |
 | SUSHI-019 | 2026-07-12 | Enterprise readiness | Audit AI, backend, frontend, platform, tests, security, and operations | Permanent enterprise-readiness audit, executable baseline, staged roadmap, and issues SUSHI-020 through SUSHI-032 |
+| SUSHI-021 | 2026-07-12 | AI reliability | Make agent dependencies deterministic | Agents SDK 0.18.2 pin and refreshed lock; matching dev/embedded dependency graphs; 20 offline tests passing in both runtimes |
 
 ## Projects
 
