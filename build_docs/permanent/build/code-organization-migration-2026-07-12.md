@@ -41,7 +41,8 @@ the old `components`, `stores`, `client`, and `editor` import paths.
   violations.
 - Python unittest discovery: 10 tests passing after the frontend migration.
 - Python bytecode compilation: passing for production and test packages.
-- Cargo check: passing with the workspace virtual environment supplied to PyO3.
+- Cargo check with `pytauri/standalone`: passing with the workspace virtual
+  environment supplied to PyO3.
 - Svelte check: every moved module resolves. The remaining result is 25 errors
   and 23 warnings in pre-existing canvas typings, debug-route globals, and UI
   accessibility/reactivity diagnostics. These remain tracked by SUSHI-004.

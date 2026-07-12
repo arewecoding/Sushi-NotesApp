@@ -5,7 +5,7 @@ use tauri::utils::platform::resource_dir;
 
 use sushi_lib::tauri_generate_context;
 
-pub fn resolve_python_environment() -> Result<PythonInterpreterEnv, Box<dyn Error>> {
+pub fn resolve_python_environment() -> Result<PythonInterpreterEnv<'static>, Box<dyn Error>> {
     if cfg!(dev) {
         let venv_dir = var("VIRTUAL_ENV").map_err(|err| {
             format!(

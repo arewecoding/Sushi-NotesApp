@@ -6,4 +6,5 @@
 - Outcome: Tauri builder and Python environment resolution have explicit
   modules; the unused template greeting command was removed. Canvas modules
   remain flat by recorded architectural decision.
-- Verification: Rust formatting and Cargo check.
+- Verification: Rust formatting and Cargo check with the
+  `pytauri/standalone` feature used by the Tauri development binary.
