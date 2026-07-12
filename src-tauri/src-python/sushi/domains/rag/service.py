@@ -13,13 +13,25 @@ Architecture note:
   All command handlers retrieve it via Manager.state(app_handle, RAGService).
 """
 
+from __future__ import annotations
+
 import atexit
 import logging
 import threading
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from sushi.logger import LogLevel, LogSource, sys_log, _DefaultLogSourceFilter
+from sushi.domains.rag.errors import (
+    RagGenerationError,
+    RagRetrievalError,
+    RagUnavailableError,
+)
+
+if TYPE_CHECKING:
+    from sushi.domains.rag.context import AssembledContext
+    from sushi.domains.rag.llm import LLMResponse
+    from sushi.domains.rag.results import RagRetrievalResult
 
 # ---------------------------------------------------------------------------
 # Route all sushi.domains.rag.* loggers through the Sushi handler without going to
@@ -165,36 +177,36 @@ class RAGService:
         Load RAGConfig from config_path, then check for an api-key override.
 
         Key resolution order (first non-empty wins):
-          1. google_api_key field in rag_config.json
-          2. google_api_key field in google_api_key.json (same directory)
+          1. google_api_key field in google_api_key.json (same directory)
+          2. google_api_key field in rag_config.json (legacy fallback)
 
         This lets the user keep their key in a separate file that is easier
         to gitignore without touching rag_config.json.
         """
         config = RAGConfig.load(config_path)
 
-        if not config.google_api_key:
-            key_file = config_path.parent / "google_api_key.json"
-            if key_file.exists():
-                import json
+        key_file = config_path.parent / "google_api_key.json"
+        if key_file.exists():
+            import json
 
-                try:
-                    with open(key_file, "r", encoding="utf-8") as f:
-                        key_data = json.load(f)
-                    key = key_data.get("google_api_key", "")
-                    if key:
-                        config.google_api_key = key
-                        sys_log.log(
-                            LogSource.SYSTEM,
-                            LogLevel.INFO,
-                            "RAGService: loaded google_api_key from google_api_key.json",
-                        )
-                except Exception as e:
+            try:
+                with open(key_file, "r", encoding="utf-8") as f:
+                    key_data = json.load(f)
+                key = key_data.get("google_api_key", "")
+                if isinstance(key, str) and key.strip():
+                    config.google_api_key = key.strip()
                     sys_log.log(
                         LogSource.SYSTEM,
-                        LogLevel.WARNING,
-                        f"RAGService: could not read google_api_key.json: {e}",
+                        LogLevel.INFO,
+                        "RAGService: loaded credential from the user key file",
                     )
+            except (OSError, json.JSONDecodeError, AttributeError) as exc:
+                sys_log.log(
+                    LogSource.SYSTEM,
+                    LogLevel.WARNING,
+                    "RAGService: could not read google_api_key.json "
+                    f"({type(exc).__name__})",
+                )
 
         return config
 
@@ -239,6 +251,46 @@ class RAGService:
     # Public API (called by IPC command handlers and watcher hooks)
     # ------------------------------------------------------------------
 
+    def retrieve(self, query_text: str) -> RagRetrievalResult:
+        """Return typed note evidence or raise a classified RAG failure."""
+        if not self._enabled or self._pipeline is None:
+            raise RagUnavailableError("Knowledge engine is not configured")
+
+        with self._lock:
+            try:
+                return self._pipeline.retrieve(query_text)
+            except RagUnavailableError:
+                raise
+            except Exception as exc:
+                sys_log.log(
+                    LogSource.RAG,
+                    LogLevel.ERROR,
+                    f"rag_retrieval_failed type={type(exc).__name__}",
+                )
+                raise RagRetrievalError("Knowledge retrieval failed") from exc
+
+    def synthesize(self, context: AssembledContext) -> LLMResponse:
+        """Generate an answer from assembled context or raise a typed failure."""
+        if not self._enabled or self._pipeline is None:
+            raise RagUnavailableError("Knowledge engine is not configured")
+
+        with self._lock:
+            try:
+                return self._pipeline.llm.synthesize(context)
+            except RagGenerationError:
+                raise
+            except Exception as exc:
+                sys_log.log(
+                    LogSource.RAG,
+                    LogLevel.ERROR,
+                    f"rag_generation_failed type={type(exc).__name__}",
+                )
+                raise RagGenerationError("Answer generation failed") from exc
+
+    def resolve_note_title(self, note_id: str) -> str:
+        """Resolve a safe display title for a citation."""
+        return self._resolve_note_title(note_id)
+
     def query(self, query_text: str) -> dict[str, Any]:
         """
         Run the full six-stage RAG pipeline for a user query.
@@ -265,10 +317,10 @@ class RAGService:
                     "rag_enabled": True,
                 }
             except Exception as e:
-                msg = f"RAG query failed: {e}"
+                msg = f"RAG query failed ({type(e).__name__})"
                 sys_log.log(LogSource.SYSTEM, LogLevel.ERROR, msg)
                 return {
-                    "answer": f"Error running RAG query: {e}",
+                    "answer": "The note assistant could not complete the query.",
                     "strategy": "error",
                     "query_original": query_text,
                     "query_optimized": query_text,
@@ -560,10 +612,7 @@ class RAGService:
 
     def _disabled_response(self, query_text: str) -> dict[str, Any]:
         return {
-            "answer": (
-                "RAG is not available. "
-                + (self._error_message or "Please check your rag_config.json.")
-            ),
+            "answer": "Configure AI in Settings and build the note index first.",
             "strategy": "disabled",
             "query_original": query_text,
             "query_optimized": query_text,

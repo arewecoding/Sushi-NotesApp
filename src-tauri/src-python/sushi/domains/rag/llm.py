@@ -11,6 +11,7 @@ from google import genai
 from google.genai import types
 
 from .context import AssembledContext
+from .errors import RagGenerationError
 from .schema import HyperParams, RAGConfig
 
 logger = logging.getLogger(__name__)
@@ -87,10 +88,9 @@ class LLMClient:
                 usage=usage,
             )
 
-        except Exception as e:
-            logger.error(f"LLM synthesis failed: {e}")
-            return LLMResponse(
-                answer=f"Error generating response: {e}",
-                model=self.config.llm_model,
-                usage={},
+        except Exception as exc:
+            logger.error(
+                "LLM synthesis failed (%s)",
+                type(exc).__name__,
             )
+            raise RagGenerationError("Answer provider synthesis failed") from exc
