@@ -37,6 +37,19 @@ New, untriaged work goes here.
 | SUSHI-009 | P2 | Maintainability | Split oversized responsibility centers | Separate command and UI domains without breaking dependency direction |
 | SUSHI-010 | P2 | Documentation | Replace template root README | Document product, prerequisites, setup, configuration, checks, and architecture links |
 | SUSHI-011 | P2 | Toolchain | Align supported Python and package-manager policy | Reconcile Python constraints and standardize npm/pnpm usage across local and CI workflows |
+| SUSHI-020 | P0 | AI security | Remove exposed credentials and unify AI configuration | Remove tracked defaults; introduce secure secret storage; use one typed credential/model source for RAG and chat; add regression tests; owner rotates credentials |
+| SUSHI-021 | P0 | AI reliability | Make agent dependencies deterministic | Pin verified SDK combination; refresh lock; sync dev/embedded environments; add offline usage-schema smoke test |
+| SUSHI-022 | P0 | AI platform | Implement truthful grounded chat boundary | Inject retrieval/history/completion ports; route coherent health/query capabilities; return typed errors, citations, and truthful metrics |
+| SUSHI-023 | P1 | AI reliability | Add resilient conversation sessions | Bounded persistence; unique run IDs; timeout; cancellation; retry classification; correlation and isolation tests |
+| SUSHI-024 | P1 | RAG integrity | Make indexing correct under rebuild and concurrency | Idempotent transactional rebuild; graph reload/update; single index writer; correct statistics; shutdown/recovery tests |
+| SUSHI-025 | P1 | Observability | Consolidate production diagnostics | One structured rotating pipeline; correct sources; redaction; correlation IDs; crash handling; support export; logging tests |
+| SUSHI-026 | P1 | Quality gates | Add canonical pre-start and release verification | Toolchain/secret/lock, Python, frontend, Rust, WASM, build, installed-layout, and offline desktop gates; enforce in CI/dev/release |
+| SUSHI-027 | P1 | Frontend quality | Clear diagnostics and add frontend tests | Zero Svelte errors/warnings; formatter/linter; component, controller, and IPC contract tests |
+| SUSHI-028 | P1 | Chat UX | Harden chat state, errors, sources, and accessibility | Testable state machine; stale-response guard; retry/cancel/settings actions; citations; safe rendering; ARIA patterns |
+| SUSHI-029 | P2 | UI system | Establish an enterprise visual system | Semantic tokens and reusable primitives; improve typography/contrast/responsiveness; visual regression coverage |
+| SUSHI-030 | P2 | Backend boundaries | Separate domains from the Tauri composition root | Import-safe use cases and injected platform adapters; production-domain import tests |
+| SUSHI-031 | P0 | Production configuration | Resolve app paths and resources portably | Use OS app config/data/log paths; copy defaults; migrate legacy files; remove developer fallback; installed-layout tests |
+| SUSHI-032 | P1 | Desktop security | Harden the Tauri boundary | Restrictive CSP; scoped asset protocol; least-privilege plugin capabilities; security tests |
 
 ## In progress
 
@@ -61,6 +74,7 @@ New, untriaged work goes here.
 | SUSHI-016 | 2026-07-12 | Code organization | Extract notes and vault domains | Notes, vault, and filesystem packages with compatibility coverage; commit `8ed9184` |
 | SUSHI-017 | 2026-07-12 | Code organization | Reorganize frontend into vertical feature slices | Feature, app, shared, and IPC packages; static boundary tests; commit `0cfb4b8` |
 | SUSHI-018 | 2026-07-12 | Code organization | Clean Rust shell and evaluate canvas grouping | Builder/Python bootstrap modules, passing Cargo check, and canvas organization decision; commit `b5e447a` |
+| SUSHI-019 | 2026-07-12 | Enterprise readiness | Audit AI, backend, frontend, platform, tests, security, and operations | Permanent enterprise-readiness audit, executable baseline, staged roadmap, and issues SUSHI-020 through SUSHI-032 |
 
 ## Projects
 
@@ -124,3 +138,38 @@ preserving behavior and keeping every intermediate state verifiable.
 - SUSHI-016 — Phase 4: extract notes and vault domains
 - SUSHI-017 — Phase 5: reorganize frontend feature slices
 - SUSHI-018 — Phase 6: clean Rust shell and evaluate canvas grouping
+
+### AI platform
+
+Goal: make assistant answers reliable, grounded in the user's notes, secure,
+and independently testable.
+
+- SUSHI-020 - Remove exposed credentials and unify AI configuration
+- SUSHI-021 - Make agent dependencies deterministic
+- SUSHI-022 - Implement truthful grounded chat boundary
+- SUSHI-023 - Add resilient conversation sessions
+- SUSHI-024 - Make indexing correct under rebuild and concurrency
+
+### Observability and delivery
+
+Goal: make failures diagnosable and prevent known-bad code from starting or
+shipping.
+
+- SUSHI-025 - Consolidate production diagnostics
+- SUSHI-026 - Add canonical pre-start and release verification
+- SUSHI-030 - Separate domains from the Tauri composition root
+
+### Production platform
+
+Goal: make installed builds portable, recoverable, and least-privileged.
+
+- SUSHI-031 - Resolve app paths and resources portably
+- SUSHI-032 - Harden the Tauri boundary
+
+### Frontend and UI system
+
+Goal: ship a type-safe, accessible, coherent interface with testable behavior.
+
+- SUSHI-027 - Clear diagnostics and add frontend tests
+- SUSHI-028 - Harden chat state, errors, sources, and accessibility
+- SUSHI-029 - Establish an enterprise visual system
