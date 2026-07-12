@@ -100,6 +100,13 @@ class ArchitectureTests(unittest.TestCase):
         self.assertIn("sushi.domains.pdf.service", service)
         self.assertIn("sushi.domains.pdf.registry", registry)
 
+    def test_rag_compatibility_modules_remain_available(self) -> None:
+        package = ROOT / "src-tauri" / "src-python" / "sushi"
+        service = (package / "rag_service.py").read_text(encoding="utf-8")
+        schema = (package / "rag" / "schema.py").read_text(encoding="utf-8")
+        self.assertIn("sushi.domains.rag.service", service)
+        self.assertIn("sushi.domains.rag.schema", schema)
+
 
 if __name__ == "__main__":
     unittest.main()
