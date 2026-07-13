@@ -38,7 +38,6 @@ New, untriaged work goes here.
 | SUSHI-010 | P2 | Documentation | Replace template root README | Document product, prerequisites, setup, configuration, checks, and architecture links |
 | SUSHI-011 | P2 | Toolchain | Align supported Python and package-manager policy | Reconcile Python constraints and standardize npm/pnpm usage across local and CI workflows |
 | SUSHI-023 | P1 | AI reliability | Add resilient conversation sessions | Bounded persistence; unique run IDs; timeout; cancellation; retry classification; correlation and isolation tests |
-| SUSHI-024 | P1 | RAG integrity | Make indexing correct under rebuild and concurrency | Idempotent transactional rebuild; graph reload/update; single index writer; correct statistics; shutdown/recovery tests |
 | SUSHI-025 | P1 | Observability | Consolidate production diagnostics | One structured rotating pipeline; correct sources; redaction; correlation IDs; crash handling; support export; logging tests |
 | SUSHI-026 | P1 | Quality gates | Add canonical pre-start and release verification | Toolchain/secret/lock, Python, frontend, Rust, WASM, build, installed-layout, and offline desktop gates; enforce in CI/dev/release |
 | SUSHI-027 | P1 | Frontend quality | Clear diagnostics and add frontend tests | Zero Svelte errors/warnings; formatter/linter; component, controller, and IPC contract tests |
@@ -54,12 +53,19 @@ New, untriaged work goes here.
 | SUSHI-020 | Codex | 2026-07-12 | AI security | Remove exposed credentials and unify AI configuration | Tracked default removed and shared precedence tests added; secure secret storage and owner rotation remain |
 | SUSHI-030 | Codex | 2026-07-12 | Backend boundaries | Separate domains from the Tauri composition root | Moving lifecycle/bootstrap out of package import and adding ordinary-CPython import tests |
 | SUSHI-022 | Codex | 2026-07-12 | AI platform | Implement truthful grounded chat boundary | Typed RAG retrieval/evidence extraction in progress; chat use case and IPC wiring follow |
+| SUSHI-033 | Codex | 2026-07-13 | AI platform | Replace GraphRAG with a basic lexical RAG baseline | Accepted architecture decision; implementing deterministic local index, scoped retrieval, one generation call, and citations |
 
 ## Blocked
 
 | ID | Blocker | Project | Issue | Next action |
 |---|---|---|---|---|
 | — | — | — | No blocked items | — |
+
+## Superseded
+
+| ID | Date | Superseded by | Reason |
+|---|---|---|---|
+| SUSHI-024 | 2026-07-13 | SUSHI-033 | Product owner chose to remove the FAISS/graph/index-daemon design instead of repairing its complexity |
 
 ## Done
 
@@ -147,7 +153,7 @@ and independently testable.
 - SUSHI-021 - Make agent dependencies deterministic
 - SUSHI-022 - Implement truthful grounded chat boundary
 - SUSHI-023 - Add resilient conversation sessions
-- SUSHI-024 - Make indexing correct under rebuild and concurrency
+- SUSHI-033 - Replace GraphRAG with a basic lexical RAG baseline
 
 ### Observability and delivery
 
