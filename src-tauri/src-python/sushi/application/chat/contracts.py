@@ -8,6 +8,7 @@ from typing import Literal
 
 
 ChatStrategy = Literal[
+    "fts5",
     "direct_recall",
     "contextual_traversal",
     "no_context",
@@ -40,7 +41,7 @@ class RetrievedEvidence:
 class RetrievedContext:
     query_original: str
     query_optimized: str
-    strategy: Literal["direct_recall", "contextual_traversal"]
+    strategy: Literal["fts5", "direct_recall", "contextual_traversal"]
     prompt_context: str
     evidence: tuple[RetrievedEvidence, ...]
     blocks_retrieved: int
