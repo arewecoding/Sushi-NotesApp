@@ -4,7 +4,7 @@ This is the canonical engineering work tracker. GitHub issues may mirror these
 items later, but this file owns local project planning until that workflow is
 adopted.
 
-Last reviewed: 2026-07-12
+Last reviewed: 2026-07-13
 
 ## Conventions
 
@@ -20,7 +20,9 @@ New, untriaged work goes here.
 
 | ID | Item | Type | Source |
 |---|---|---|---|
-| — | No untriaged items | — | — |
+| SUSHI-034 | Fix canvas block preview image disappearing after switching away from and back to the app | Bug | Project owner |
+| SUSHI-035 | Research packaging note JSON and associated files into one portable note file | Research | Project owner |
+| SUSHI-036 | Add note-page printing and Save as PDF support | Feature | Project owner |
 
 ## Ready
 
