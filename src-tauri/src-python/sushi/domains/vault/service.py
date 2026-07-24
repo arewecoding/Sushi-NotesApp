@@ -6,6 +6,7 @@ and ActiveFileTree (navigation state).
 """
 
 import threading
+from collections.abc import Callable
 import json
 import os
 import time
@@ -13,8 +14,6 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Optional, Union, Any
-
-from pytauri import AppHandle
 
 from sushi.cache_db import FileIndex, NoteMetadata
 from sushi.filesys import atomic_write
@@ -24,6 +23,7 @@ from sushi.filesys import (
     update_note,
     get_note_filepath,
     extract_short_id,
+    generate_filename,
     delete_note as filesys_delete_note,
     delete_directory as filesys_delete_directory,
     create_directory as filesys_create_directory,
@@ -381,6 +381,9 @@ class ActiveNote:
             if new_mtime:
                 self._last_save_mtime = new_mtime
                 self.is_dirty = False
+                saved_path = self.note_obj.metadata.last_known_path
+                if saved_path:
+                    self.service._notify_note_event_listeners(saved_path, "modified")
                 sys_log.log(
                     LogSource.SYSTEM,
                     LogLevel.INFO,
@@ -433,6 +436,7 @@ class VaultService:
         # Maps absolute path str -> monotonic expiry time.
         # Suppresses spurious watcher tree-changed events for our own renames/deletes.
         self._suppressed_canvas_paths: Dict[str, float] = {}
+        self._note_event_listeners: list[Callable[[str, str], None]] = []
 
         sys_log.log(
             LogSource.SYSTEM,
@@ -444,6 +448,9 @@ class VaultService:
         """Update AppHandle for event emission after registration."""
         self._app_handle = app_handle
         self.file_tree.set_app_handle(app_handle)
+
+    def add_note_event_listener(self, listener: Callable[[str, str], None]) -> None:
+        self._note_event_listeners.append(listener)
 
     def start(self):
         """Starts initial scan and file watching."""
@@ -486,12 +493,27 @@ class VaultService:
             self.close_note(note_id)
         sys_log.log(LogSource.SYSTEM, LogLevel.INFO, "VaultService stopped.")
 
+    def _notify_note_event_listeners(self, path_str: str, event_type: str) -> None:
+        for listener in tuple(self._note_event_listeners):
+            try:
+                listener(path_str, event_type)
+            except Exception as exc:
+                sys_log.log(
+                    LogSource.SYSTEM,
+                    LogLevel.ERROR,
+                    f"Note event listener failed for {event_type} {path_str}: {exc}",
+                )
+
     # ==========================================
     # File Event Callback (from Watcher)
     # ==========================================
 
     def on_file_event(self, path_str: str, mtime: float):
         """Callback triggered by VaultWatcher for every file event."""
+        if path_str == "__RESCAN__":
+            self._notify_note_event_listeners(str(self.vault_path), "rescan")
+            return
+
         path = Path(path_str)
 
         # Ignore all writes inside resource directories
@@ -513,6 +535,8 @@ class VaultService:
         if path.is_dir() or path.suffix != ".jnote":
             if not self._is_canvas_path_suppressed(path_str):
                 self.file_tree.handle_structure_change(path_str, event_type)
+                if path.suffix == "" and event_type in ("created", "deleted", "moved"):
+                    self._notify_note_event_listeners(path_str, "rescan")
             else:
                 sys_log.log(
                     LogSource.SYSTEM,
@@ -568,6 +592,8 @@ class VaultService:
 
         if is_echo:
             return  # Self-save echo — skip everything
+
+        self._notify_note_event_listeners(path_str, event_type)
 
         # Structural changes update the tree; content mods do not
         if event_type in ("created", "deleted", "moved"):
@@ -628,6 +654,7 @@ class VaultService:
         # Register in DB immediately so get_directory_contents returns it
         # (watcher's INSERT OR REPLACE is idempotent — safe double-write)
         self.db.add_metadata(meta)
+        self._notify_note_event_listeners(note.metadata.last_known_path, "created")
         return meta
 
     def get_or_open_note(self, note_id: str) -> Optional[ActiveNote]:
@@ -664,16 +691,21 @@ class VaultService:
             note_dir=Path(dir_path),
         )
         self.db.add_metadata(meta)
+        self._notify_note_event_listeners(note.metadata.last_known_path, "created")
         return meta
 
     def delete_note_by_id(self, note_id: str) -> bool:
         """Closes active note (if open), deletes tracked resources, and deletes the note from disk."""
+        file_path = get_note_filepath(self.db, note_id)
         self.close_note(note_id, skip_save=True)
 
         # Clean up all tracked resource files before deleting the note
         self._delete_note_resources(note_id)
 
-        return filesys_delete_note(self.db, note_id)
+        deleted = filesys_delete_note(self.db, note_id)
+        if deleted and file_path:
+            self._notify_note_event_listeners(str(file_path), "deleted")
+        return deleted
 
     def delete_directory_by_path(self, dir_path: str) -> bool:
         """Closes any active notes inside, then deletes directory."""
@@ -688,7 +720,10 @@ class VaultService:
         for nid in notes_to_close:
             self.close_note(nid, skip_save=True)
 
-        return filesys_delete_directory(dir_path)
+        deleted = filesys_delete_directory(dir_path)
+        if deleted:
+            self._notify_note_event_listeners(dir_path, "rescan")
+        return deleted
 
     def _resolve_dest_dir(self, dest_dir: str) -> str:
         """If dest_dir is empty, resolve to vault root."""
@@ -701,12 +736,17 @@ class VaultService:
         dest_dir = self._resolve_dest_dir(dest_dir)
         result, message = filesys_move_item(src_path, dest_dir)
         if result is not None:
+            if Path(src_path).suffix == ".jnote":
+                self._notify_note_event_listeners(str(result), "moved")
+            elif Path(src_path).suffix == "":
+                self._notify_note_event_listeners(str(result), "rescan")
             return True, "Item moved"
         return False, message
 
     def move_note_by_id(self, note_id: str, dest_dir: str) -> bool:
         """Moves a note by ID — resolves path from DB first."""
         dest_dir = self._resolve_dest_dir(dest_dir)
+        meta = self.db.get_metadata(note_id)
         self.close_note(note_id, skip_save=False)
         file_path = get_note_filepath(self.db, note_id)
         if not file_path:
@@ -714,13 +754,26 @@ class VaultService:
                 LogSource.SYSTEM, LogLevel.ERROR, f"Note not found for move: {note_id}"
             )
             return False
-        result = filesys_move_item(str(file_path), dest_dir)
-        return result is not None
+        result, _message = filesys_move_item(str(file_path), dest_dir)
+        if result is None:
+            return False
+        if meta:
+            meta.note_dir = Path(result).parent
+            self.db.add_metadata(meta)
+        self._notify_note_event_listeners(str(result), "moved")
+        return True
 
     def rename_note_by_id(self, note_id: str, new_title: str) -> bool:
         """Renames a note — closes it first, then updates title and filename."""
+        meta = self.db.get_metadata(note_id)
         self.close_note(note_id, skip_save=False)
-        return filesys_rename_note(self.db, note_id, new_title)
+        renamed = filesys_rename_note(self.db, note_id, new_title)
+        if renamed and meta:
+            meta.note_title = new_title
+            self.db.add_metadata(meta)
+            new_path = meta.note_dir / generate_filename(new_title, note_id)
+            self._notify_note_event_listeners(str(new_path), "moved")
+        return renamed
 
     def rename_directory_by_path(self, dir_path: str, new_name: str) -> bool:
         """Renames a directory on disk. Watcher handles DB updates."""
@@ -735,7 +788,10 @@ class VaultService:
         for nid in notes_to_close:
             self.close_note(nid, skip_save=False)
         result = filesys_rename_directory(dir_path, new_name)
-        return result is not None
+        if result is not None:
+            self._notify_note_event_listeners(str(result), "rescan")
+            return True
+        return False
 
     def duplicate_note_by_id(self, note_id: str) -> Optional[NoteMetadata]:
         """Duplicates a note and registers the copy in the DB immediately."""

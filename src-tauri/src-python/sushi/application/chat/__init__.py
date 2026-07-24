@@ -6,11 +6,13 @@ from sushi.application.chat.contracts import (
     ChatResult,
     ChatSuccess,
 )
+from sushi.application.chat.runtime_service import KnowledgeRuntimeService
 from sushi.application.chat.use_case import ChatUseCase
 
 __all__ = (
     "ChatCommand",
     "ChatFailure",
+    "KnowledgeRuntimeService",
     "ChatResult",
     "ChatSuccess",
     "ChatUseCase",
