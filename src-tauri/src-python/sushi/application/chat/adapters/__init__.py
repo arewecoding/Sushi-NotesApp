@@ -1,10 +1,7 @@
 """Concrete adapters used by the grounded chat composition root."""
 
 from sushi.application.chat.adapters.direct import DirectAnswerGeneratorAdapter
-from sushi.application.chat.adapters.rag import (
-    RagAnswerGeneratorAdapter,
-    RagRetrieverAdapter,
-)
+from sushi.application.chat.adapters.knowledge import FtsRetrieverAdapter
 from sushi.application.chat.adapters.runtime import (
     InMemoryConversationStore,
     SystemClock,
@@ -13,9 +10,8 @@ from sushi.application.chat.adapters.runtime import (
 
 __all__ = (
     "DirectAnswerGeneratorAdapter",
+    "FtsRetrieverAdapter",
     "InMemoryConversationStore",
-    "RagAnswerGeneratorAdapter",
-    "RagRetrieverAdapter",
     "SystemClock",
     "UuidIdGenerator",
 )

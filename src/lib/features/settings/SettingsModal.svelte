@@ -3,7 +3,7 @@
      * SettingsModal.svelte
      * ====================
      * Full-screen overlay settings panel accessible from NavRail.
-     * Sections: General, AI & RAG, About.
+     * Sections: General, AI & Knowledge, About.
      */
     import {
         X,

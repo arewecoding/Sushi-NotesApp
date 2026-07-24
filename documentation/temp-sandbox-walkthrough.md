@@ -26,7 +26,7 @@ graph LR
         D["HTTP Router"]
         E["VaultService"]
         F["PDFService"]
-        G["RAGService"]
+        G["KnowledgeRuntimeService"]
         D --> E
         D --> F
         D --> G
@@ -117,7 +117,7 @@ If you bulk-copy notes/PDFs into `test-vault/`, restart the Python API for a cle
 
 | Test | Result |
 |------|--------|
-| Python API startup | ✅ All 3 services initialize |
+| Python API startup | ✅ Vault, PDF, and knowledge services initialize |
 | Swagger docs at `/docs` | ✅ Full API documentation |
 | `get_sidebar` returns notes | ✅ Empty list → populated list |
 | Create note via UI | ✅ "Untitled Note" appears in sidebar |

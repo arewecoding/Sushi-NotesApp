@@ -196,8 +196,7 @@ export async function searchFast(
 }
 
 /**
- * Tier 2 — deep semantic search via FAISS.
- * Calls the Gemini embedding API (~200-600ms latency).
+ * Retired deep-search command kept only as a compatibility placeholder.
  */
 export async function searchDeep(
     query: string,

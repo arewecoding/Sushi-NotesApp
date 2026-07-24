@@ -111,13 +111,6 @@ class ArchitectureTests(unittest.TestCase):
         self.assertIn("sushi.domains.pdf.service", service)
         self.assertIn("sushi.domains.pdf.registry", registry)
 
-    def test_rag_compatibility_modules_remain_available(self) -> None:
-        package = ROOT / "src-tauri" / "src-python" / "sushi"
-        service = (package / "rag_service.py").read_text(encoding="utf-8")
-        schema = (package / "rag" / "schema.py").read_text(encoding="utf-8")
-        self.assertIn("sushi.domains.rag.service", service)
-        self.assertIn("sushi.domains.rag.schema", schema)
-
     def test_agent_compatibility_modules_remain_available(self) -> None:
         package = ROOT / "src-tauri" / "src-python" / "sushi"
         service = (package / "agent_service.py").read_text(encoding="utf-8")
@@ -143,6 +136,24 @@ class ArchitectureTests(unittest.TestCase):
             with self.subTest(filename=filename):
                 content = (package / filename).read_text(encoding="utf-8")
                 self.assertIn(target, content)
+
+    def test_legacy_graphrag_modules_and_prototype_are_absent(self) -> None:
+        expected_absent = (
+            ROOT / "src-tauri" / "src-python" / "sushi" / "rag_service.py",
+            ROOT / "src-tauri" / "src-python" / "sushi" / "rag",
+            ROOT / "src-tauri" / "src-python" / "sushi" / "domains" / "rag",
+            ROOT / "src-tauri" / "rag_hyperparams.json",
+            ROOT / "GraphRAG Pipeline",
+        )
+        for path in expected_absent:
+            with self.subTest(path=path):
+                self.assertFalse(path.exists(), f"legacy GraphRAG artifact still present: {path}")
+
+    def test_pyproject_excludes_graphrag_only_dependencies(self) -> None:
+        pyproject = (ROOT / "src-tauri" / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertNotIn("faiss-cpu", pyproject)
+        self.assertNotIn("networkx", pyproject)
+        self.assertNotIn("numpy >=", pyproject)
 
 
 if __name__ == "__main__":

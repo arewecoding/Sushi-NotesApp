@@ -25,7 +25,7 @@ Sushi follows a strict **Layered Dependency Model**. Data and control flow only 
 The Sushi backend is organized into four distinct logical layers. Dependencies flow strictly **downward**: Commands call Services, and Services call Infrastructure/Data layers.
 
 ### 2.1 Main System Architecture
-The following diagram illustrates the connectivity across the entire backend, including the RAG sub-system and infrastructure utilities.
+The following diagram illustrates the connectivity across the entire backend, including the local knowledge runtime and infrastructure utilities.
 
 ```mermaid
 graph TD
@@ -40,16 +40,14 @@ graph TD
         VaultSvc["VaultService"]
         ResMngr["ResourceManager"]
         BlockFact["UnifiedBlockFactory"]
-        RAGSvc["RAGService / RAGPipeline"]
+        ChatRuntime["KnowledgeRuntimeService"]
     end
 
-    subgraph RAG_Engine ["3. RAG Knowledge Engine"]
-        Router["Router / Optimizer"]
-        Search["Hybrid Search (FTS5 + Vector)"]
-        Graph["Knowledge Graph (NetworkX)"]
-        Indexer["Indexer / Daemon"]
-        Embed["Embeddings (Gemini + FAISS)"]
-        LLM["LLM Client / Context Assembler"]
+    subgraph Knowledge_Runtime ["3. Local Knowledge Runtime"]
+        LexicalIndex["KnowledgeIndex (SQLite + FTS5)"]
+        Retriever["FtsRetrieverAdapter"]
+        Generator["DirectAnswerGeneratorAdapter"]
+        ChatUseCase["ChatUseCase"]
     end
 
     subgraph Infrastructure ["4. Infrastructure & Data"]
@@ -65,7 +63,7 @@ graph TD
     %% Entry Flow
     Init --> Cmds
     Cmds --> VaultSvc
-    Cmds --> RAGSvc
+    Cmds --> ChatRuntime
     CmdS --> ResMngr
 
     %% Service Coordination
@@ -75,17 +73,12 @@ graph TD
     VaultSvc --> Filesys
     VaultSvc --> Models
 
-    %% RAG Integration
-    RAGSvc --> Indexer
-    RAGSvc --> Router
-    RAGSvc --> Search
-    RAGSvc --> Graph
-    RAGSvc --> LLM
-    
-    Indexer --> Embed
-    Indexer --> Graph
-    Search --> Embed
-    Search --> CacheDB
+    %% Grounded chat integration
+    ChatRuntime --> LexicalIndex
+    ChatRuntime --> Retriever
+    ChatRuntime --> Generator
+    ChatRuntime --> ChatUseCase
+    Retriever --> LexicalIndex
     
     %% Infrastructure Feedback
     Watcher -- notifications --> VaultSvc
@@ -161,7 +154,7 @@ The Infrastructure Layer provides the foundational utilities for persistence, fi
 - **Key Types**: `Note`, `NoteBlock`, `CanvasFile`.
 
 ### 3.9 `__init__.py` & `__main__.py` (Bootstrap)
-- **`__init__.py`**: Configures global state (logging, flags) and initializes singleton services like `VaultService` and `RAGService`.
+- **`__init__.py`**: Configures global state (logging, flags) and initializes singleton services like `VaultService` and `KnowledgeRuntimeService`.
 - **`__main__.py`**: Entry point for the executable; handles multiprocessing freeze support.
 
 ---
@@ -193,80 +186,62 @@ The Infrastructure Layer provides the foundational utilities for persistence, fi
 
 ---
 
-## 5. RAG Sub-system Deep-Dive
+## 5. Grounded Knowledge Runtime Deep-Dive
 
-The RAG engine is a sophisticated, multi-stage knowledge retrieval pipeline that synthesizes answers from the vault using a combination of keyword search, vector similarity, and graph traversal.
+The grounded chat path uses a small local lexical runtime. Retrieval is fully
+offline and deterministic. A single optional model call is used only after
+bounded context has already been assembled from indexed note blocks.
 
-### 5.1 GraphRAG Pipeline Flow
-The following diagram traces the lifecycle of a query as it traverses the agentic RAG sub-system.
+### 5.1 Grounded chat flow
+The following diagram traces the lifecycle of a query through the lexical
+baseline.
 
 ```mermaid
 graph LR
     %% Workflow nodes
     UserQuery["User Query"]
-    Router["Agentic Router / Query Optimizer"]
-    Search["Hybrid Search (FTS5 + FAISS)"]
-    Reranker["LLM-Judge Reranker"]
-    
-    subgraph Strategy_Branch ["Strategy Selection"]
-        Direct["Direct Recall Path"]
-        Traversal["Contextual A* Traversal"]
-    end
-    
-    Assembler["Context Assembler"]
-    LLM["Gemini Synthesis"]
+    Search["KnowledgeIndex search (FTS5)"]
+    Scope["Vault / Current-note scope"]
+    Assembler["Bounded context + citations"]
+    LLM["Optional answer generation"]
     Answer["Final Answer"]
 
     %% Flow connections
-    UserQuery --> Router
-    Router -- "Optimized Query" --> Search
-    Search -- "Top-K Candidates" --> Reranker
-    Reranker -- "Reranked Results" --> Strategy_Branch
-    
-    Direct --> Assembler
-    Traversal --> Assembler
-    
+    UserQuery --> Scope
+    Scope --> Search
+    Search -- "Ordered hits" --> Assembler
     Assembler -- "Assembled Context" --> LLM
     LLM --> Answer
 
     %% Database interactions
-    Search -.-> CacheDB[(SQLite Index)]
-    Search -.-> VectorDB[(FAISS Store)]
-    Traversal -.-> KnowledgeGraph((NetworkX Graph))
+    Search -.-> CacheDB[(SQLite FTS5 Index)]
 ```
 
-### 5.2 `rag/indexer.py` (Content Ingestion)
-- **Purpose**: Syncs `.jnote` content into the RAG database.
+### 5.2 `domains/knowledge/index.py` (Content ingestion and retrieval)
+- **Purpose**: Owns the lexical SQLite database, FTS5 schema, rebuild logic,
+  incremental upserts, and deterministic retrieval.
 - **Policy**:
-    - **Debounced Updates**: Uses `IndexerDaemon` to buffer writes, preventing CPU spikes during rapid saves.
-    - **Hashing**: Computes block-level hashes to avoid redundant embedding calls.
+    - Startup performs a full reconcile against the vault.
+    - Create, save, move, and delete events update the index transactionally.
+    - Retrieval supports both vault-wide and current-note scopes.
 - **Key Methods**:
-    - `incremental_update(path)`: Processes a single file modification.
-    - `build_full_index(vault_dir)`: Parallelized vault-wide re-scan.
+    - `rebuild()`: Replaces the indexed state from disk.
+    - `upsert_note(path)`: Re-indexes exactly one note.
+    - `search(query, limit, note_id)`: Returns ordered `KnowledgeHit` rows.
 
-### 5.3 `rag/embeddings.py` (Vector Management)
-- **Purpose**: Manages the FAISS index and interfaces with the Google Gemini Embedding API.
-- **Logic: Tombstone Compaction**:
-    - Since FAISS `IndexFlatL2` does not natively support deletions without full rebuilds, `EmbeddingManager` uses a **Tombstone Strategy**.
-    - Deleted block IDs are tracked in SQLite. When the tombstone ratio exceeds 20%, a background compaction job runs to rebuild the FAISS index from the remaining "live" vectors.
+### 5.3 `application/chat/adapters/knowledge.py` (Context assembly)
+- **Purpose**: Maps lexical hits into bounded grounded context for the chat use
+  case.
+- **Policy**:
+    - Only cited blocks may appear in the prompt context.
+    - Citations exclude filesystem paths.
+    - Context truncation is explicit and testable.
 
-### 5.4 `rag/graph.py` (The Knowledge Graph)
-- **Purpose**: Constructs a directed graph of note relationships and provides A* traversal tools.
-- **Algorithm: Semantic A* Traversal**:
-    - Uses NetworkX for pathfinding.
-    - **Heuristic $h(n)$**: $1 - \text{cosine\_similarity}(\text{node}, \text{query})$.
-    - **Edge Weight $g(n)$**: Defined by relationship type (Explicit Link = 0.1, Semantic Similarity = 0.5).
-- **Goal**: Find non-obvious clusters of information that direct search might miss.
-
-### 5.5 `rag/search.py` (Hybrid Retrieval)
-- **Mechanism: Reciprocal Rank Fusion (RRF)**:
-    - Merges results from SQLite FTS5 (Keyword) and FAISS (Semantic).
-    - **Formula**: $RRFscore(d) = \sum_{r \in R} \frac{1}{k + r(d)}$, where $k=60$.
-    - This ensures that a document appearing at the top of *either* search method is prioritized.
-
-### 5.6 `rag/router.py` (Agentic Routing)
-- **Purpose**: Uses an LLM to decide if a query is "Direct" (factual) or "Contextual" (relational).
-- **Optimization**: Rewrites the user query into an "Optimized Query" that is better suited for vector search (e.g., expanding acronyms).
+### 5.4 `application/chat/adapters/direct.py` (Answer generation)
+- **Purpose**: Performs the optional final model call after retrieval is done.
+- **Policy**:
+    - Retrieval never requires network access or an API key.
+    - Provider failures become safe typed errors instead of fallback prose.
 
 ---
 

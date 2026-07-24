@@ -27,7 +27,6 @@ from sushi.domains.agents.system.agent.agent.settings import (  # noqa: E402
 from sushi.logger import LogLevel, LogSource, sys_log  # noqa: E402
 from sushi.models import StartupProgressPayload  # noqa: E402
 from sushi.pdf_service import PDFService  # noqa: E402
-from sushi.rag_service import RAGService  # noqa: E402
 from sushi.vault_service import VaultService  # noqa: E402
 
 
@@ -119,20 +118,7 @@ def setup(app_handle: AppHandle) -> None:
     )
     _emit_progress(app_handle, "knowledge_reconcile", "Local search index ready")
 
-    sys_log.log(LogSource.SYSTEM, LogLevel.INFO, "Initializing RAGService...")
-    rag_service = RAGService(vault_path=VAULT_PATH, config_dir=_CONFIG_DIR)
-    rag_service.start()
-    Manager.manage(app_handle, rag_service)
-    sys_log.log(
-        LogSource.SYSTEM, LogLevel.INFO, "RAGService registered as managed state"
-    )
-    _emit_progress(app_handle, "rag_init", "Knowledge engine ready")
-
-    rag_service.set_file_index(vault_service.db)
-    sys_log.log(
-        LogSource.SYSTEM, LogLevel.INFO, "RAGService: FileIndex wired for search"
-    )
-    _emit_progress(app_handle, "rag_wiring", "Legacy search pipeline wired")
+    _emit_progress(app_handle, "answer_runtime", "Grounded answer runtime ready")
 
     sys_log.log(LogSource.SYSTEM, LogLevel.INFO, "Initializing PDFService...")
     pdf_service = PDFService(
@@ -176,7 +162,7 @@ def main() -> int:
             handle = getattr(app, "handle", app)
             if callable(handle):
                 handle = handle()
-            for service_type in (KnowledgeRuntimeService, RAGService, VaultService):
+            for service_type in (KnowledgeRuntimeService, VaultService):
                 try:
                     service = Manager.state(handle, service_type)
                 except Exception:

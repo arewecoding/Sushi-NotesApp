@@ -10,7 +10,7 @@ Sushi is a **local-first, block-based note-taking application** that stores note
 
 - Rich text editing (markdown, LaTeX, code blocks, todos)
 - Hierarchical file tree with drag-and-drop
-- Full-text keyword search + semantic search (FAISS + Gemini embeddings)
+- Full-text keyword search + grounded answers over a local lexical index
 - RAG-powered AI assistant (Ask AI sidebar)
 - Real-time filesystem watching with hot-swap on external edits
 
@@ -33,8 +33,7 @@ Sushi is a **local-first, block-based note-taking application** that stores note
 - `watchdog` — filesystem observer
 - `pydantic` — IPC request/response models
 - `ijson` — streaming JSON parser (fast metadata extraction)
-- `faiss-cpu` — vector similarity search
-- `google-generativeai` — Gemini embedding API
+- `google-genai` — Gemini generation API for optional final answers
 
 ---
 
@@ -74,7 +73,7 @@ sushi/
 │       ├── filesys.py            # Disk I/O + CRUD operations
 │       ├── watcher.py            # Filesystem observer (watchdog)
 │       ├── logger.py             # Structured logging
-│       ├── rag_service.py        # RAG engine (FAISS + Gemini)
+│       ├── application/chat/     # Grounded chat runtime + lexical retrieval
 │       ├── search_service.py     # FTS5 keyword search
 │       └── rag_config.json       # RAG/embedding configuration
 │
@@ -108,7 +107,7 @@ graph TD
         DB["FileIndex (SQLite :memory:)"]
         FS["filesys.py (Disk I/O)"]
         W["VaultWatcher (watchdog)"]
-        RAG["RAGService (FAISS + Gemini)"]
+        RAG["KnowledgeRuntimeService"]
     end
 
     subgraph "Storage"
@@ -142,8 +141,8 @@ The `setup()` function runs during app startup:
 
 1. **Create `VaultService`** with the vault path and `AppHandle`
 2. **Start `VaultService`** — triggers initial disk scan → populates `FileIndex`
-3. **Create `RAGService`** — initializes FAISS index, starts indexer daemon
-4. **Wire RAG hook** — monkey-patches the watcher callback to also trigger incremental indexing on note saves
+3. **Create `KnowledgeRuntimeService`** — reconciles the lexical index
+4. **Wire note event hook** — updates the lexical index after note lifecycle changes
 5. **Emit `vault-ready`** — signals the frontend to show the main UI
 
 ### 5.2 VaultService — The Brain (`vault_service.py`)
@@ -250,7 +249,7 @@ Uses `watchdog.Observer` with a `VaultEventHandler` that:
 | **Note CRUD** | `get_sidebar`, `open_note`, `create_note`, `update_note_content`, `delete_note_cmd` |
 | **Block CRUD** | `add_block`, `update_block`, `delete_block` (backend-only; frontend does block ops locally) |
 | **File Tree** | `get_directory_contents`, `create_note_in_dir`, `create_directory_cmd`, `delete_directory_cmd`, `move_item_cmd`, `move_note_cmd`, `duplicate_note_cmd`, `rename_note_cmd`, `rename_directory_cmd` |
-| **Search** | `search_fast` (FTS5), `search_deep` (FAISS) |
+| **Search** | `search_fast` (FTS5), `search_deep` (retired placeholder) |
 | **RAG** | `rag_query`, `rag_build_index`, `rag_status` |
 
 ---
@@ -392,7 +391,9 @@ Prevents watchdog from treating our own saves as external edits. Uses `_saving_n
 Both file tree and block reorder use a mousedown timer pattern (300ms hold) instead of HTML5 drag-and-drop (which is unreliable in WebView2).
 
 ### Incremental RAG Indexing
-The `__init__.py` monkey-patches the watcher callback to also trigger `rag_service.on_note_saved()` on every note modification. This runs embeddings in a background daemon thread.
+The runtime now registers an explicit note event listener so the lexical index
+is updated after note lifecycle changes. There is no watcher monkey-patch or
+background embedding daemon in the baseline.
 
 ### Filename Convention
 `.jnote` files use: `{slug}-{short_id}.jnote` where `slug` is a URL-safe title excerpt and `short_id` is the first 7 chars of the note UUID. Example: `neural-networks-deep-dive-b37c664.jnote`.
@@ -405,7 +406,7 @@ The `__init__.py` monkey-patches the watcher callback to also trigger `rag_servi
 |---|---|---|
 | Vault path | `__init__.py` / `SUSHI_VAULT_PATH` env | `sample_notes/` |
 | RAG config | `src-tauri/rag_config.json` | Gemini model, chunk size, etc. |
-| RAG hyperparams | `src-tauri/rag_hyperparams.json` | Similarity thresholds |
+| Knowledge index database | managed by `domains/knowledge/index.py` | Lexical retrieval state |
 | Auto-save delay | `ActiveNote._SAVE_DELAY` | 2.5 seconds |
 | Save debounce | `notesStore.ts` | 500ms |
 
