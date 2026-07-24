@@ -151,6 +151,9 @@ export interface SearchResultItem {
 }
 
 export interface SearchResponse {
+    status: string;
+    strategy: string;
+    message: string;
     results: SearchResultItem[];
 }
 

@@ -3,7 +3,7 @@
      * LinkModal.svelte — Centered omni-search modal for creating links
      * =================================================================
      * Two modes:
-     *   1. Global omni-search: queries notes + blocks simultaneously
+     *   1. Global omni-search: lexical note + block search
      *   2. Drill-down: scoped to a single note's blocks
      *
      * Also detects URLs and offers "Link to [url]" insertion.
@@ -23,7 +23,7 @@
         linkModalContext,
         closeLinkModal,
     } from "$lib/features/editor/linkModalStore";
-    import { searchFast, searchDeep } from "$lib/ipc/clients/apiClient";
+    import { searchFast } from "$lib/ipc/clients/apiClient";
     import { openNote } from "$lib/ipc/clients/apiClient";
     import { serializeLink } from "$lib/utils/linkParser";
     import type { SearchResultItem, NoteBlock } from "$lib/ipc/clients/_apiTypes";
@@ -34,8 +34,6 @@
     let results = $state<SearchResultItem[]>([]);
     let loading = $state(false);
     let selectedIndex = $state(-1);
-    let searchTier = $state<"fast" | "deep">("fast");
-
     // Drill-down state
     let mode = $state<"global" | "scoped">("global");
     let scopedNoteId = $state<string | null>(null);
@@ -84,7 +82,6 @@
         scopedBlocks = [];
         filteredBlocks = [];
         detectedUrl = null;
-        searchTier = "fast";
     }
 
     // ── Search ────────────────────────────────────────────────────────────
@@ -128,7 +125,6 @@
             try {
                 const response = await searchFast(q, 15);
                 results = response.results;
-                searchTier = "fast";
             } catch (err) {
                 console.error("Link search failed:", err);
                 results = [];
@@ -136,22 +132,6 @@
                 loading = false;
             }
         }, DEBOUNCE_MS);
-    }
-
-    async function switchToDeep(q: string) {
-        if (!q.trim()) return;
-        loading = true;
-        searchTier = "deep";
-        selectedIndex = -1;
-        try {
-            const response = await searchDeep(q, 15);
-            results = response.results;
-        } catch (err) {
-            console.error("Link deep search failed:", err);
-            results = [];
-        } finally {
-            loading = false;
-        }
     }
 
     // ── Drill-down ────────────────────────────────────────────────────────
@@ -348,12 +328,6 @@
             return;
         }
 
-        // Tab with no note selected → deep search
-        if (e.key === "Tab" && mode === "global" && query.trim() && searchTier === "fast") {
-            e.preventDefault();
-            switchToDeep(query);
-            return;
-        }
     }
 
     function scrollSelectedIntoView() {
@@ -457,11 +431,7 @@
                     <!-- No results -->
                     <div class="empty-state">
                         <p>No notes or blocks found.</p>
-                        {#if searchTier === "fast"}
-                            <button class="deep-search-btn" onclick={() => switchToDeep(query)}>
-                                Try deep search
-                            </button>
-                        {/if}
+                        <p class="empty-hint">Try different keywords.</p>
                     </div>
                 {:else if results.length > 0}
                     <!-- Global omni-search results -->
@@ -544,12 +514,6 @@
                     <kbd>esc</kbd>
                     <span>close</span>
                 </div>
-                {#if mode === "global" && searchTier === "fast"}
-                    <div class="footer-hint">
-                        <kbd>tab</kbd>
-                        <span>deep search</span>
-                    </div>
-                {/if}
             </div>
         </div>
     </div>
@@ -778,23 +742,6 @@
         font-size: 0.72rem;
         font-family: inherit;
         color: #a1a1aa;
-    }
-
-    .deep-search-btn {
-        padding: 6px 14px;
-        background: rgba(168, 85, 247, 0.1);
-        border: 1px solid rgba(168, 85, 247, 0.25);
-        border-radius: 8px;
-        color: #c084fc;
-        font-size: 0.8rem;
-        font-weight: 500;
-        cursor: pointer;
-        transition: all 0.15s;
-        font-family: inherit;
-    }
-    .deep-search-btn:hover {
-        background: rgba(168, 85, 247, 0.18);
-        border-color: rgba(168, 85, 247, 0.4);
     }
 
     /* ── Footer ───────────────────────────────────────────────── */

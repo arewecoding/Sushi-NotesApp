@@ -1,10 +1,7 @@
 /**
  * ragStore.ts
  * ===========
- * Svelte store for the RAG chatbot panel.
- *
- * Manages chat history, loading state, and RAG status.
- * Calls backend via ragApiClient.ts.
+ * Svelte store for the grounded knowledge chat panel.
  */
 
 import { writable, get } from "svelte/store";
@@ -12,24 +9,28 @@ import { ragQuery, ragBuildIndex, ragStatus } from "$lib/ipc/clients/ragApiClien
 import type { RagQueryResponse, RagStatusResponse } from "$lib/ipc/clients/ragApiClient";
 import { addToast } from "$lib/shared/state/toastStore";
 
-// ── Types ─────────────────────────────────────────────────────────────────
-
 export interface ChatMessage {
     id: string;
     role: "user" | "assistant";
     content: string;
     metadata?: {
-        strategy: string;
+        scope: "vault" | "note";
+        status: "ok" | "error";
+        grounded?: boolean | null;
+        strategy?: string | null;
+        citationsCount: number;
         blocksRetrieved: number;
         blocksInContext: number;
+        blocksReranked: number;
+        contextTruncated: boolean;
+        citations: NonNullable<RagQueryResponse["citations"]>;
         latency: Record<string, number>;
-        ragEnabled: boolean;
+        model?: string | null;
+        errorCode?: string | null;
     };
     timestamp: number;
     isError?: boolean;
 }
-
-// ── Stores ────────────────────────────────────────────────────────────────
 
 export const chatHistory = writable<ChatMessage[]>([]);
 export const isRagLoading = writable(false);
@@ -37,12 +38,32 @@ export const isIndexBuilding = writable(false);
 export const ragStatusData = writable<RagStatusResponse | null>(null);
 export const currentSessionId = writable<string>(crypto.randomUUID());
 
-// ── Actions ───────────────────────────────────────────────────────────────
+function emptyAssistantMetadata(scope: "vault" | "note"): ChatMessage["metadata"] {
+    return {
+        scope,
+        status: "error",
+        grounded: false,
+        strategy: null,
+        citationsCount: 0,
+        blocksRetrieved: 0,
+        blocksInContext: 0,
+        blocksReranked: 0,
+        contextTruncated: false,
+        citations: [],
+        latency: {},
+        model: null,
+        errorCode: null,
+    };
+}
 
 /**
- * Send a query to the RAG pipeline and append the response to chat history.
+ * Send a query to the grounded knowledge backend and append the response.
  */
-export async function sendRagQuery(userMessage: string): Promise<void> {
+export async function sendRagQuery(
+    userMessage: string,
+    scope: "vault" | "note" = "vault",
+    noteId?: string | null,
+): Promise<void> {
     if (!userMessage.trim()) return;
 
     const userMsg: ChatMessage = {
@@ -57,21 +78,40 @@ export async function sendRagQuery(userMessage: string): Promise<void> {
 
     try {
         const sessionId = get(currentSessionId);
-        const result: RagQueryResponse = await ragQuery(userMessage.trim(), sessionId);
+        const result: RagQueryResponse = await ragQuery({
+            query: userMessage.trim(),
+            sessionId,
+            scope,
+            noteId: scope === "note" ? (noteId ?? null) : null,
+        });
+        const retrieval = result.retrieval;
+        const isError = result.status === "error";
+        const content =
+            result.answer?.trim() ||
+            result.error?.message ||
+            "I couldn't produce a grounded answer for that request.";
 
         const assistantMsg: ChatMessage = {
             id: crypto.randomUUID(),
             role: "assistant",
-            content: result.answer,
+            content,
             metadata: {
+                scope,
+                status: result.status,
+                grounded: result.grounded,
                 strategy: result.strategy,
-                blocksRetrieved: result.blocksRetrieved,
-                blocksInContext: result.blocksInContext,
+                citationsCount: result.citations.length,
+                blocksRetrieved: retrieval?.blocksRetrieved ?? 0,
+                blocksInContext: retrieval?.blocksInContext ?? 0,
+                blocksReranked: retrieval?.blocksReranked ?? 0,
+                contextTruncated: retrieval?.contextTruncated ?? false,
+                citations: result.citations,
                 latency: result.latency,
-                ragEnabled: result.ragEnabled,
+                model: result.model,
+                errorCode: result.error?.code ?? null,
             },
             timestamp: Date.now(),
-            isError: !result.ragEnabled || result.strategy === "error",
+            isError,
         };
 
         chatHistory.update((h) => [...h, assistantMsg]);
@@ -79,24 +119,24 @@ export async function sendRagQuery(userMessage: string): Promise<void> {
         const errMsg: ChatMessage = {
             id: crypto.randomUUID(),
             role: "assistant",
-            content: `Failed to reach the RAG backend: ${err}`,
+            content: `Failed to reach the knowledge backend: ${err}`,
+            metadata: emptyAssistantMetadata(scope),
             timestamp: Date.now(),
             isError: true,
         };
         chatHistory.update((h) => [...h, errMsg]);
-        addToast("error", "RAG query failed");
+        addToast("error", "Knowledge query failed");
     } finally {
         isRagLoading.set(false);
     }
 }
 
 /**
- * Rebuild the entire RAG index from the vault.
+ * Rebuild the lexical knowledge index from the vault.
  */
 export async function buildRagIndex(): Promise<void> {
     isIndexBuilding.set(true);
 
-    // Optimistic UX: tell the user indexing started
     const buildingMsg: ChatMessage = {
         id: crypto.randomUUID(),
         role: "assistant",
@@ -111,15 +151,15 @@ export async function buildRagIndex(): Promise<void> {
         const doneMsg: ChatMessage = {
             id: crypto.randomUUID(),
             role: "assistant",
-            content: result.ragEnabled
-                ? `✅ Index built! Indexed **${result.notesIndexed}** notes, **${result.blocksIndexed}** blocks. Knowledge graph: ${result.graphNodes} nodes, ${result.graphEdges} edges. You can now ask questions about your notes.`
-                : `⚠️ Indexing failed: ${result.message}`,
+            content:
+                result.status === "ok"
+                    ? `✅ Index built! Indexed **${result.notesIndexed}** notes and **${result.blocksIndexed}** blocks.`
+                    : `⚠️ Indexing failed: ${result.message}`,
             timestamp: Date.now(),
-            isError: !result.ragEnabled,
+            isError: result.status !== "ok",
         };
         chatHistory.update((h) => [...h, doneMsg]);
 
-        // Refresh status
         await refreshRagStatus();
     } catch (err) {
         const failMsg: ChatMessage = {
@@ -130,21 +170,21 @@ export async function buildRagIndex(): Promise<void> {
             isError: true,
         };
         chatHistory.update((h) => [...h, failMsg]);
-        addToast("error", "RAG index build failed");
+        addToast("error", "Knowledge index build failed");
     } finally {
         isIndexBuilding.set(false);
     }
 }
 
 /**
- * Fetch and refresh the RAG status from the backend.
+ * Fetch and refresh the knowledge index status from the backend.
  */
 export async function refreshRagStatus(): Promise<void> {
     try {
         const status = await ragStatus();
         ragStatusData.set(status);
     } catch (err) {
-        console.error("Failed to fetch RAG status:", err);
+        console.error("Failed to fetch knowledge status:", err);
         ragStatusData.set(null);
     }
 }

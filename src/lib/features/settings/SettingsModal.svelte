@@ -5,7 +5,6 @@
      * Full-screen overlay settings panel accessible from NavRail.
      * Sections: General, AI & RAG, About.
      */
-    import { onMount } from "svelte";
     import {
         X,
         FolderOpen,
@@ -18,7 +17,6 @@
         Loader2,
         CheckCircle,
         Database,
-        Network,
         Cpu,
     } from "lucide-svelte";
     import { isSettingsOpen, closeSettings } from "$lib/features/settings/settingsStore";
@@ -45,8 +43,6 @@
     // RAG status (read-only)
     let ragEnabled = $state(false);
     let faissVectors = $state(0);
-    let graphNodes = $state(0);
-    let graphEdges = $state(0);
 
     // Track if user changed the API key field or Vault Path
     let apiKeyDirty = $state(false);
@@ -72,8 +68,6 @@
             autoSaveDelay = s.autoSaveDelay;
             ragEnabled = s.ragEnabled;
             faissVectors = s.faissVectors;
-            graphNodes = s.graphNodes;
-            graphEdges = s.graphEdges;
             apiKeyDirty = false;
             vaultPathDirty = false;
             showApiKey = false;
@@ -158,7 +152,7 @@
 
     const tabs = [
         { id: "general" as const, label: "General", icon: FolderOpen },
-        { id: "ai" as const, label: "AI & RAG", icon: Brain },
+        { id: "ai" as const, label: "AI & Knowledge", icon: Brain },
         { id: "about" as const, label: "About", icon: Info },
     ];
 </script>
@@ -310,7 +304,7 @@
                                 </button>
                             </div>
                             <p class="field-hint">
-                                Used for embeddings, semantic search, reranking, and LLM synthesis.
+                                Used for grounded answers over your note index and final response generation.
                                 Saved to <code>google_api_key.json</code>. Requires restart to apply.
                             </p>
                         </div>
@@ -364,33 +358,31 @@
                     <div class="settings-section">
                         <div class="section-header">
                             <Database size={18} />
-                            <h3>RAG Status</h3>
+                            <h3>Knowledge Index</h3>
                             {#if ragEnabled}
                                 <span class="status-badge success">
                                     <CheckCircle size={12} />
-                                    Active
+                                    Ready
                                 </span>
                             {:else}
-                                <span class="status-badge warning">Disabled</span>
+                                <span class="status-badge warning">Not ready</span>
                             {/if}
                         </div>
                         <div class="stats-grid">
                             <div class="stat-card">
                                 <Database size={20} />
                                 <div class="stat-value">{faissVectors.toLocaleString()}</div>
-                                <div class="stat-label">Vectors</div>
+                                <div class="stat-label">Indexed Blocks</div>
                             </div>
                             <div class="stat-card">
                                 <Cpu size={20} />
-                                <div class="stat-value">{graphNodes.toLocaleString()}</div>
-                                <div class="stat-label">Graph Nodes</div>
-                            </div>
-                            <div class="stat-card">
-                                <Network size={20} />
-                                <div class="stat-value">{graphEdges.toLocaleString()}</div>
-                                <div class="stat-label">Graph Edges</div>
+                                <div class="stat-value">{ragEnabled ? "On" : "Off"}</div>
+                                <div class="stat-label">Answering</div>
                             </div>
                         </div>
+                        <p class="field-hint">
+                            Legacy graph metrics were retired. The app now uses a lexical knowledge index plus grounded answer synthesis.
+                        </p>
                     </div>
                 {/if}
             </div>
@@ -742,7 +734,7 @@
     /* ── Stats Grid ───────────────────────────────────────────── */
     .stats-grid {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(2, 1fr);
         gap: 12px;
     }
 

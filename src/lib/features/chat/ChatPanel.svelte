@@ -2,7 +2,7 @@
     /**
      * ChatPanel.svelte
      * ================
-     * RAG chatbot panel for the right sidebar.
+     * Grounded knowledge chat panel for the right sidebar.
      */
 
     import { onMount, tick } from "svelte";
@@ -12,7 +12,7 @@
         Trash2,
         ChevronDown,
         ChevronUp,
-        Zap,
+        BookOpen,
         Database,
     } from "lucide-svelte";
     import {
@@ -26,13 +26,13 @@
         clearChat,
     } from "$lib/features/chat/ragStore";
     import type { ChatMessage } from "$lib/features/chat/ragStore";
-    import { activeNoteContent } from "$lib/features/notes/notesStore";
+    import { activeNoteContent, loadNote } from "$lib/features/notes/notesStore";
 
     let input = $state("");
     let messagesEl = $state<HTMLElement | null>(null);
     let expandedMetaIds = $state<Set<string>>(new Set());
+    let scope = $state<"vault" | "note">("vault");
 
-    /** Convert **bold** markdown and \n to HTML for rendering. */
     function formatMessage(text: string): string {
         return text
             .replace(/&/g, "&amp;")
@@ -51,9 +51,10 @@
                 {
                     id: "welcome",
                     role: "assistant",
-                    content: $ragStatusData?.ragEnabled
-                        ? "👋 Hi! I can answer questions about your notes using semantic search and graph reasoning.\n\nIf you haven't indexed your vault yet, click **Build Index** first."
-                        : "👋 Hi! The RAG backend is not ready (check `google_api_key` in `rag_config.json`).\n\nOnce configured, click **Build Index** then ask me anything.",
+                    content:
+                        $ragStatusData?.state === "ready"
+                            ? "👋 Hi! I can answer questions grounded in your notes.\n\nChoose whether to search your whole vault or just the current note, then ask away."
+                            : "👋 Hi! Your knowledge index is not ready yet.\n\nOnce your API key is configured, click **Build Index** and I’ll answer from your notes.",
                     timestamp: Date.now(),
                 } satisfies ChatMessage,
             ]);
@@ -67,11 +68,21 @@
         });
     });
 
+    $effect(() => {
+        if (!$activeNoteContent && scope === "note") {
+            scope = "vault";
+        }
+    });
+
     async function handleSend() {
         const query = input.trim();
         if (!query || $isRagLoading) return;
         input = "";
-        await sendRagQuery(query);
+        await sendRagQuery(
+            query,
+            scope,
+            scope === "note" ? ($activeNoteContent?.noteId ?? null) : null,
+        );
     }
 
     function handleKeyDown(e: KeyboardEvent) {
@@ -92,27 +103,30 @@
     function formatLatency(latency: Record<string, number>): string {
         const total =
             latency.total ?? Object.values(latency).reduce((a, b) => a + b, 0);
-        return total ? `${(total * 1000).toFixed(0)}ms` : "–";
+        return total ? `${Math.round(total)}ms` : "–";
     }
 
     function strategyLabel(strategy: string): string {
         const map: Record<string, string> = {
-            direct_recall: "Direct Recall",
-            contextual_traversal: "Graph Traversal",
-            disabled: "RAG Disabled",
+            direct_recall: "Direct recall",
+            lexical_grounded: "Lexical grounded",
+            note_scope: "Current note",
+            vault_scope: "Vault",
             error: "Error",
         };
         return map[strategy] ?? strategy;
     }
 
-    function askAboutCurrentNote() {
-        const title = $activeNoteContent?.title;
-        if (title) input = `What do I know about "${title}"?`;
+    function scopeLabel(value: "vault" | "note"): string {
+        return value === "note" ? "This note" : "Whole vault";
+    }
+
+    async function openCitation(noteId: string) {
+        await loadNote(noteId);
     }
 </script>
 
 <div class="flex flex-col h-full">
-    <!-- Header Actions -->
     <div
         class="flex items-center gap-1 px-3 py-2 border-b border-neutral-800 flex-shrink-0"
     >
@@ -122,34 +136,64 @@
                    transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             onclick={buildRagIndex}
             disabled={$isIndexBuilding || $isRagLoading}
-            title="Rebuild the RAG index from all vault notes"
+            title="Rebuild the knowledge index from all vault notes"
         >
             <Database size={12} />
             {$isIndexBuilding ? "Indexing…" : "Build Index"}
         </button>
 
-        {#if $activeNoteContent}
+        <div class="flex items-center gap-1 p-0.5 rounded-lg bg-neutral-900/80">
+            <button
+                class="px-2.5 py-1.5 text-xs rounded-md transition-colors
+                    {scope === 'vault'
+                    ? 'bg-neutral-700 text-neutral-100'
+                    : 'text-neutral-400 hover:text-neutral-200'}"
+                onclick={() => (scope = "vault")}
+                title="Search across the whole vault"
+            >
+                Whole vault
+            </button>
+
+            <button
+                class="flex items-center gap-1 px-2.5 py-1.5 text-xs rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed
+                    {scope === 'note'
+                    ? 'bg-neutral-700 text-neutral-100'
+                    : 'text-neutral-400 hover:text-neutral-200'}"
+                onclick={() => (scope = "note")}
+                disabled={!$activeNoteContent}
+                title={$activeNoteContent
+                    ? `Only use blocks from ${$activeNoteContent.title}`
+                    : "Open a note to use note-only scope"}
+            >
+                <BookOpen size={12} />
+                This note
+            </button>
+        </div>
+
+        {#if $activeNoteContent && scope === "note"}
             <button
                 class="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded
                        bg-neutral-800 text-neutral-400 hover:text-neutral-200
                        hover:bg-neutral-700 transition-colors"
-                onclick={askAboutCurrentNote}
-                title="Ask about the current note"
+                onclick={() => (input = `Summarize "${$activeNoteContent?.title}"`)}
+                title="Insert a note-focused prompt"
             >
-                <Zap size={12} />
-                This note
+                <BookOpen size={12} />
+                Prompt
             </button>
         {/if}
 
         <div class="flex-grow"></div>
 
         <div
-            class="w-2 h-2 rounded-full {$ragStatusData?.ragEnabled
+            class="w-2 h-2 rounded-full {$ragStatusData?.state === 'ready'
                 ? 'bg-green-500'
-                : 'bg-neutral-600'}"
-            title={$ragStatusData?.ragEnabled
-                ? `${$ragStatusData.faissVectors} vectors indexed`
-                : "RAG not available"}
+                : $ragStatusData?.state === 'building'
+                  ? 'bg-amber-400'
+                  : 'bg-neutral-600'}"
+            title={$ragStatusData
+                ? `${$ragStatusData.blocksIndexed} indexed blocks`
+                : "Knowledge index unavailable"}
         ></div>
 
         <button
@@ -161,7 +205,6 @@
         </button>
     </div>
 
-    <!-- Messages -->
     <div
         bind:this={messagesEl}
         class="flex-grow overflow-y-auto px-3 py-3 space-y-3 scroll-smooth"
@@ -208,9 +251,10 @@
                                     {:else}
                                         <ChevronDown size={10} />
                                     {/if}
-                                    {strategyLabel(msg.metadata.strategy)} · {formatLatency(
-                                        msg.metadata.latency,
-                                    )} · {msg.metadata.blocksInContext} blocks
+                                    {scopeLabel(msg.metadata.scope)} · {strategyLabel(
+                                        msg.metadata.strategy ?? "unknown",
+                                    )} · {formatLatency(msg.metadata.latency)} · {msg.metadata.citationsCount}
+                                    sources
                                 </button>
 
                                 {#if expandedMetaIds.has(msg.id)}
@@ -224,8 +268,17 @@
                                                 >Strategy:</span
                                             >
                                             {strategyLabel(
-                                                msg.metadata.strategy,
+                                                msg.metadata.strategy ??
+                                                    "unknown",
                                             )}
+                                        </div>
+                                        <div>
+                                            <span class="text-neutral-400"
+                                                >Grounded:</span
+                                            >
+                                            {msg.metadata.grounded === false
+                                                ? "No"
+                                                : "Yes"}
                                         </div>
                                         <div>
                                             <span class="text-neutral-400"
@@ -241,12 +294,72 @@
                                         </div>
                                         <div>
                                             <span class="text-neutral-400"
+                                                >Reranked:</span
+                                            >
+                                            {msg.metadata.blocksReranked} blocks
+                                        </div>
+                                        <div>
+                                            <span class="text-neutral-400"
+                                                >Context truncated:</span
+                                            >
+                                            {msg.metadata.contextTruncated
+                                                ? "Yes"
+                                                : "No"}
+                                        </div>
+                                        <div>
+                                            <span class="text-neutral-400"
                                                 >Latency:</span
                                             >
                                             {formatLatency(
                                                 msg.metadata.latency,
                                             )}
                                         </div>
+                                        {#if msg.metadata.model}
+                                            <div>
+                                                <span class="text-neutral-400"
+                                                    >Model:</span
+                                                >
+                                                {msg.metadata.model}
+                                            </div>
+                                        {/if}
+                                        {#if msg.metadata.errorCode}
+                                            <div>
+                                                <span class="text-neutral-400"
+                                                    >Error:</span
+                                                >
+                                                {msg.metadata.errorCode}
+                                            </div>
+                                        {/if}
+                                        {#if msg.metadata.citations.length > 0}
+                                            <div class="pt-1 space-y-1">
+                                                <div
+                                                    class="text-neutral-400"
+                                                >
+                                                    Sources:
+                                                </div>
+                                                {#each msg.metadata.citations as citation}
+                                                    <button
+                                                        class="w-full text-left rounded border border-neutral-700/60 bg-neutral-900/40 px-2 py-1 hover:border-neutral-600 hover:bg-neutral-900/70 transition-colors"
+                                                        onclick={() =>
+                                                            openCitation(
+                                                                citation.noteId,
+                                                            )}
+                                                        title="Open cited note"
+                                                    >
+                                                        <div
+                                                            class="text-neutral-300"
+                                                        >
+                                                            [{citation.index}] {citation.noteTitle}
+                                                        </div>
+                                                        <div
+                                                            class="text-neutral-500"
+                                                        >
+                                                            {citation.excerpt}
+                                                        </div>
+                                                    </button>
+                                                {/each}
+                                            </div>
+                                        {/if}
                                     </div>
                                 {/if}
                             {/if}
@@ -280,14 +393,13 @@
         {/if}
     </div>
 
-    <!-- Input area -->
     <div class="border-t border-neutral-800 p-3 flex-shrink-0">
         <div class="flex items-end gap-2 bg-neutral-800 rounded-xl px-3 py-2">
             <textarea
                 class="flex-grow bg-transparent text-sm text-neutral-200
                        placeholder:text-neutral-600 outline-none resize-none
                        max-h-32 leading-relaxed"
-                placeholder="Ask about your notes…"
+                placeholder={`Ask about ${scope === "note" ? "this note" : "your notes"}…`}
                 rows="1"
                 bind:value={input}
                 onkeydown={handleKeyDown}
@@ -311,7 +423,7 @@
             </button>
         </div>
         <p class="text-[10px] text-neutral-700 text-center mt-1.5">
-            Powered by Gemini · Answers drawn from your notes
+            Grounded answers drawn from your notes
         </p>
     </div>
 </div>

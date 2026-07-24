@@ -5,7 +5,6 @@
         Clock,
         FileText,
         Zap,
-        Brain,
         Loader2,
     } from "lucide-svelte";
     import { fade, scale } from "svelte/transition";
@@ -13,19 +12,17 @@
     import { loadNote } from "$lib/features/notes/notesStore";
     import {
         searchResults,
-        searchTier,
         searchLoading,
         selectedIndex,
-        lastQuery,
+        searchMessage,
         recentSearches,
         performSearch,
-        switchToDeep,
         resetSearch,
         addRecentSearch,
     } from "$lib/features/search/searchStore";
 
     let searchQuery = $state("");
-    let searchInput: HTMLInputElement;
+    let searchInput = $state<HTMLInputElement | null>(null);
 
     function close() {
         $isSearchOpen = false;
@@ -53,7 +50,6 @@
     }
 
     function handleKeydown(e: KeyboardEvent) {
-        // Only handle keys when the search modal is actually open
         if (!$isSearchOpen) return;
 
         if (e.key === "Escape") {
@@ -82,18 +78,9 @@
         ) {
             e.preventDefault();
             selectResult(results[$selectedIndex]);
-            return;
-        }
-
-        if (e.key === "Tab" && searchQuery.trim()) {
-            e.preventDefault();
-            if ($searchTier === "fast") {
-                switchToDeep(searchQuery);
-            }
         }
     }
 
-    // Scroll selected result into view
     $effect(() => {
         const idx = $selectedIndex;
         if (idx >= 0) {
@@ -101,24 +88,33 @@
             el?.scrollIntoView({ block: "nearest" });
         }
     });
+
+    $effect(() => {
+        if ($isSearchOpen) {
+            requestAnimationFrame(() => searchInput?.focus());
+        }
+    });
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
 
 {#if $isSearchOpen}
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
         class="search-overlay"
         transition:fade={{ duration: 150 }}
         onclick={close}
         role="dialog"
         aria-label="Search"
+        tabindex="-1"
     >
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
             class="search-modal"
             transition:scale={{ start: 0.95, duration: 150 }}
             onclick={(e) => e.stopPropagation()}
         >
-            <!-- Search Header -->
             <div class="search-header">
                 <Search class="search-icon" size={22} />
                 <input
@@ -128,7 +124,6 @@
                     type="text"
                     placeholder="Search notes..."
                     class="search-input"
-                    autofocus
                 />
                 {#if $searchLoading}
                     <div class="search-spinner">
@@ -141,7 +136,7 @@
                         if (searchQuery) {
                             searchQuery = "";
                             resetSearch();
-                            searchInput.focus();
+                            searchInput?.focus();
                         } else {
                             close();
                         }
@@ -151,18 +146,8 @@
                 </button>
             </div>
 
-            <!-- Tier Indicator -->
-            {#if searchQuery.trim() && $searchTier === "deep"}
-                <div class="tier-indicator">
-                    <Brain size={14} />
-                    <span>Deep Search</span>
-                </div>
-            {/if}
-
-            <!-- Content Area -->
             <div class="search-content">
                 {#if searchQuery === ""}
-                    <!-- Recent Searches -->
                     {#if $recentSearches.length > 0}
                         <div class="section-label">Recent</div>
                         <div class="results-list">
@@ -186,100 +171,26 @@
                         </div>
                     {/if}
                 {:else if $searchResults.length === 0 && !$searchLoading}
-                    <!-- Zero Results -->
                     <div class="empty-state">
                         <p class="empty-text">No results for "{searchQuery}"</p>
-                        {#if $searchTier === "fast"}
-                            <button
-                                class="deep-search-btn"
-                                onclick={() => switchToDeep(searchQuery)}
-                            >
-                                <Brain size={16} />
-                                <span>Try deep search</span>
-                            </button>
+                        {#if $searchMessage}
+                            <p class="empty-hint">{$searchMessage}</p>
                         {:else}
                             <p class="empty-hint">Try different keywords</p>
                         {/if}
                     </div>
                 {:else}
-                    <!-- Results -->
-                    {#if $searchTier === "fast"}
-                        <!-- Separate into notes and blocks -->
-                        {@const noteResults = $searchResults.filter(
-                            (r) => r.resultType === "note",
-                        )}
-                        {@const blockResults = $searchResults.filter(
-                            (r) => r.resultType === "block",
-                        )}
+                    {@const noteResults = $searchResults.filter(
+                        (r) => r.resultType === "note",
+                    )}
+                    {@const blockResults = $searchResults.filter(
+                        (r) => r.resultType === "block",
+                    )}
 
-                        {#if noteResults.length > 0}
-                            <div class="section-label">Notes</div>
-                            <div class="results-list">
-                                {#each noteResults as result, i}
-                                    {@const globalIdx = i}
-                                    <button
-                                        id="search-result-{globalIdx}"
-                                        class="result-item"
-                                        class:selected={$selectedIndex ===
-                                            globalIdx}
-                                        onclick={() => selectResult(result)}
-                                        onmouseenter={() =>
-                                            ($selectedIndex = globalIdx)}
-                                    >
-                                        <FileText
-                                            size={16}
-                                            class="result-icon result-icon-note"
-                                        />
-                                        <div class="result-content">
-                                            <div class="result-title">
-                                                {result.noteTitle}
-                                            </div>
-                                        </div>
-                                    </button>
-                                {/each}
-                            </div>
-                        {/if}
-
-                        {#if blockResults.length > 0}
-                            <div class="section-label">Content</div>
-                            <div class="results-list">
-                                {#each blockResults as result, i}
-                                    {@const globalIdx = noteResults.length + i}
-                                    <button
-                                        id="search-result-{globalIdx}"
-                                        class="result-item"
-                                        class:selected={$selectedIndex ===
-                                            globalIdx}
-                                        onclick={() => selectResult(result)}
-                                        onmouseenter={() =>
-                                            ($selectedIndex = globalIdx)}
-                                    >
-                                        <Zap
-                                            size={16}
-                                            class="result-icon result-icon-block"
-                                        />
-                                        <div class="result-content">
-                                            <div class="result-title">
-                                                {result.noteTitle}
-                                            </div>
-                                            {#if result.blockSnippet}
-                                                <div class="result-snippet">
-                                                    {result.blockSnippet}
-                                                </div>
-                                            {/if}
-                                        </div>
-                                    </button>
-                                {/each}
-                            </div>
-                        {/if}
-                    {:else}
-                        <!-- Deep search results (single list) -->
-                        <div class="section-label">
-                            <Brain size={12} />
-                            Semantic Results
-                        </div>
+                    {#if noteResults.length > 0}
+                        <div class="section-label">Notes</div>
                         <div class="results-list">
-                            {#each $searchResults as result, i}
+                            {#each noteResults as result, i}
                                 <button
                                     id="search-result-{i}"
                                     class="result-item"
@@ -287,9 +198,37 @@
                                     onclick={() => selectResult(result)}
                                     onmouseenter={() => ($selectedIndex = i)}
                                 >
-                                    <Brain
+                                    <FileText
                                         size={16}
-                                        class="result-icon result-icon-deep"
+                                        class="result-icon result-icon-note"
+                                    />
+                                    <div class="result-content">
+                                        <div class="result-title">
+                                            {result.noteTitle}
+                                        </div>
+                                    </div>
+                                </button>
+                            {/each}
+                        </div>
+                    {/if}
+
+                    {#if blockResults.length > 0}
+                        <div class="section-label">Content</div>
+                        <div class="results-list">
+                            {#each blockResults as result, i}
+                                {@const globalIdx = noteResults.length + i}
+                                <button
+                                    id="search-result-{globalIdx}"
+                                    class="result-item"
+                                    class:selected={$selectedIndex ===
+                                        globalIdx}
+                                    onclick={() => selectResult(result)}
+                                    onmouseenter={() =>
+                                        ($selectedIndex = globalIdx)}
+                                >
+                                    <Zap
+                                        size={16}
+                                        class="result-icon result-icon-block"
                                     />
                                     <div class="result-content">
                                         <div class="result-title">
@@ -301,13 +240,6 @@
                                             </div>
                                         {/if}
                                     </div>
-                                    {#if result.score}
-                                        <span class="result-score">
-                                            {Math.round(
-                                                (result.score ?? 0) * 100,
-                                            )}%
-                                        </span>
-                                    {/if}
                                 </button>
                             {/each}
                         </div>
@@ -315,7 +247,6 @@
                 {/if}
             </div>
 
-            <!-- Footer -->
             <div class="search-footer">
                 <div class="footer-hint">
                     <kbd>↑↓</kbd>
@@ -324,10 +255,6 @@
                 <div class="footer-hint">
                     <kbd>↵</kbd>
                     <span>open</span>
-                </div>
-                <div class="footer-hint">
-                    <kbd>tab</kbd>
-                    <span>deep search</span>
                 </div>
                 <div class="footer-hint">
                     <kbd>esc</kbd>
@@ -365,7 +292,6 @@
         flex-direction: column;
     }
 
-    /* Header */
     .search-header {
         display: flex;
         align-items: center;
@@ -428,22 +354,6 @@
         color: #d4d4d8;
     }
 
-    /* Tier Indicator */
-    .tier-indicator {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding: 6px 20px;
-        font-size: 0.7rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #c084fc;
-        background: rgba(168, 85, 247, 0.08);
-        border-bottom: 1px solid rgba(168, 85, 247, 0.15);
-    }
-
-    /* Content */
     .search-content {
         max-height: 55vh;
         overflow-y: auto;
@@ -506,10 +416,6 @@
         color: #71717a;
     }
 
-    :global(.result-icon-deep) {
-        color: #c084fc;
-    }
-
     .result-content {
         flex: 1;
         min-width: 0;
@@ -534,17 +440,6 @@
         margin-top: 2px;
     }
 
-    .result-score {
-        font-size: 0.7rem;
-        font-weight: 600;
-        color: #a78bfa;
-        padding: 2px 8px;
-        background: rgba(168, 85, 247, 0.12);
-        border-radius: 99px;
-        flex-shrink: 0;
-    }
-
-    /* Empty States */
     .empty-state {
         display: flex;
         flex-direction: column;
@@ -582,28 +477,6 @@
         font-size: 0.78rem !important;
     }
 
-    .deep-search-btn {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 8px 18px;
-        background: rgba(168, 85, 247, 0.1);
-        border: 1px solid rgba(168, 85, 247, 0.25);
-        border-radius: 10px;
-        color: #c084fc;
-        font-size: 0.82rem;
-        font-weight: 500;
-        cursor: pointer;
-        transition: all 0.15s;
-        font-family: inherit;
-    }
-
-    .deep-search-btn:hover {
-        background: rgba(168, 85, 247, 0.18);
-        border-color: rgba(168, 85, 247, 0.4);
-    }
-
-    /* Footer */
     .search-footer {
         display: flex;
         justify-content: flex-end;

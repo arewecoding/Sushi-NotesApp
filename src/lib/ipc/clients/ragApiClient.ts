@@ -1,69 +1,98 @@
 /**
  * ragApiClient.ts
  * ===============
- * Type-safe wrappers for the three RAG IPC commands:
+ * Type-safe wrappers for the grounded knowledge IPC commands:
  *   rag_query, rag_build_index, rag_status
  */
 
 import { pyInvoke } from "tauri-plugin-pytauri-api";
 import type { InvokeOptions } from "@tauri-apps/api/core";
 
-// ── Types ─────────────────────────────────────────────────────────────────
-
 export interface RagQueryRequest {
     query: string;
     sessionId?: string;
+    scope?: "vault" | "note";
+    noteId?: string | null;
+    correlationId?: string | null;
 }
 
-export interface RagQueryResponse {
-    answer: string;
-    strategy: string;
-    queryOriginal: string;
-    queryOptimized: string;
+export interface RagCitation {
+    index: number;
+    noteId: string;
+    blockId: string;
+    noteTitle: string;
+    excerpt: string;
+    relevanceScore: number;
+}
+
+export interface RagRetrievalStats {
     blocksRetrieved: number;
     blocksReranked: number;
     blocksInContext: number;
     contextTruncated: boolean;
+}
+
+export interface RagUsage {
+    promptTokens?: number | null;
+    completionTokens?: number | null;
+    totalTokens?: number | null;
+}
+
+export interface RagError {
+    code: string;
+    message: string;
+    retryable: boolean;
+}
+
+export interface RagQueryResponse {
+    status: "ok" | "error";
+    runId: string;
+    sessionId: string;
+    correlationId: string;
+    answer?: string | null;
+    grounded?: boolean | null;
+    strategy?: string | null;
+    queryOriginal?: string | null;
+    queryOptimized?: string | null;
+    citations: RagCitation[];
+    retrieval?: RagRetrievalStats | null;
+    model?: string | null;
+    usage?: RagUsage | null;
     latency: Record<string, number>;
-    ragEnabled: boolean;
+    error?: RagError | null;
 }
 
 export interface RagBuildIndexResponse {
-    status: string;
+    status: "ok" | "error";
+    state: "not_built" | "building" | "ready" | "failed";
     notesIndexed: number;
     blocksIndexed: number;
-    graphNodes: number;
-    graphEdges: number;
-    ragEnabled: boolean;
+    failedNotes: number;
+    lastRebuiltAt?: string | null;
     message: string;
 }
 
 export interface RagStatusResponse {
-    ragEnabled: boolean;
-    faissVectors: number;
-    tombstoneRatio: number;
-    graphNodes: number;
-    graphEdges: number;
+    state: "not_built" | "building" | "ready" | "failed";
+    notesIndexed: number;
+    blocksIndexed: number;
+    failedNotes: number;
+    lastRebuiltAt?: string | null;
     message: string;
 }
 
-// ── Functions ─────────────────────────────────────────────────────────────
-
 /**
- * Run the full GraphRAG pipeline for a natural-language query.
- * May take 2–10 seconds (Gemini API calls). Show a loading indicator.
+ * Run a grounded chat query over the whole vault or the active note.
  */
 export async function ragQuery(
-    query: string,
-    sessionId: string = "default_session",
+    request: RagQueryRequest,
     options?: InvokeOptions
 ): Promise<RagQueryResponse> {
-    return await pyInvoke("rag_query", { query, sessionId }, options);
+    return await pyInvoke("rag_query", request, options);
 }
 
 /**
- * Trigger a full rebuild of the RAG index over the entire vault.
- * Calls Gemini embeddings for every block — can take minutes on large vaults.
+ * Trigger a full rebuild of the lexical knowledge index over the vault.
  */
 export async function ragBuildIndex(
     options?: InvokeOptions
@@ -72,7 +101,7 @@ export async function ragBuildIndex(
 }
 
 /**
- * Return a health snapshot of the RAG index (fast, no API calls).
+ * Return a health snapshot of the lexical knowledge index.
  */
 export async function ragStatus(
     options?: InvokeOptions
