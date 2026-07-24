@@ -73,6 +73,10 @@ class KnowledgeRuntimeService:
     def status(self):
         return self.index.status()
 
+    @property
+    def config_dir(self) -> Path:
+        return self._config_dir
+
     def stop(self) -> None:
         if self._closed:
             return

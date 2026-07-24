@@ -1,8 +1,8 @@
 """Settings IPC command handlers."""
 
 from pytauri import AppHandle, Manager
+from sushi.application.chat import KnowledgeRuntimeService
 from sushi.vault_service import VaultService
-from sushi.rag_service import RAGService
 from sushi.models import AppSettings, SaveSettingsRequest, SaveSettingsResponse
 from sushi.logger import sys_log, LogSource, LogLevel
 from sushi.ipc.registry import commands
@@ -15,13 +15,15 @@ async def get_settings(app_handle: AppHandle) -> AppSettings:
 
     try:
         vault_service: VaultService = Manager.state(app_handle, VaultService)
-        rag_service: RAGService = Manager.state(app_handle, RAGService)
+        knowledge_runtime: KnowledgeRuntimeService = Manager.state(
+            app_handle, KnowledgeRuntimeService
+        )
 
         # Read the vault path
         vault_path = str(vault_service.vault_path)
 
         # Read RAG config from the config dir
-        config_dir = rag_service.config_dir
+        config_dir = knowledge_runtime.config_dir
         config_path = config_dir / "rag_config.json"
 
         # Defaults
@@ -63,7 +65,7 @@ async def get_settings(app_handle: AppHandle) -> AppSettings:
         auto_save_delay = 2.5
 
         # Get RAG stats
-        rag_status = rag_service.status()
+        rag_status = knowledge_runtime.status()
 
         return AppSettings(
             vault_path=vault_path,
@@ -72,10 +74,10 @@ async def get_settings(app_handle: AppHandle) -> AppSettings:
             embedding_model=embedding_model,
             llm_model=llm_model,
             auto_save_delay=auto_save_delay,
-            rag_enabled=rag_status.get("rag_enabled", False),
-            faiss_vectors=rag_status.get("faiss_vectors", 0),
-            graph_nodes=rag_status.get("graph_nodes", 0),
-            graph_edges=rag_status.get("graph_edges", 0),
+            rag_enabled=rag_status.state in {"building", "ready"},
+            faiss_vectors=rag_status.blocks_indexed,
+            graph_nodes=0,
+            graph_edges=0,
         )
     except Exception as e:
         sys_log.log(LogSource.API, LogLevel.ERROR, f"get_settings failed: {e}")
@@ -89,8 +91,10 @@ async def save_settings(
     import json
 
     try:
-        rag_service: RAGService = Manager.state(app_handle, RAGService)
-        config_dir = rag_service.config_dir
+        knowledge_runtime: KnowledgeRuntimeService = Manager.state(
+            app_handle, KnowledgeRuntimeService
+        )
+        config_dir = knowledge_runtime.config_dir
         config_path = config_dir / "rag_config.json"
         key_file = config_dir / "google_api_key.json"
 
