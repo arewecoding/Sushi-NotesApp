@@ -7,6 +7,7 @@ import re
 from typing import Sequence
 
 from sushi.application.chat.contracts import (
+    ChatScope,
     ChatTurn,
     GeneratedAnswer,
     RetrievedContext,
@@ -38,8 +39,10 @@ class RagRetrieverAdapter:
         query: str,
         *,
         history: Sequence[ChatTurn],
+        scope: ChatScope = "vault",
+        note_id: str | None = None,
     ) -> RetrievedContext:
-        del history  # Retrieval is query-only until conversational rewrite is added.
+        del history, scope, note_id
         try:
             result = await asyncio.to_thread(self._service.retrieve, query)
         except RagUnavailableError as exc:

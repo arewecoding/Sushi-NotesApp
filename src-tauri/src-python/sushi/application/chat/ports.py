@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Protocol, Sequence
 
 from sushi.application.chat.contracts import (
+    ChatScope,
     ChatTurn,
     GeneratedAnswer,
     RetrievedContext,
@@ -17,6 +18,8 @@ class RetrieverPort(Protocol):
         query: str,
         *,
         history: Sequence[ChatTurn],
+        scope: ChatScope = "vault",
+        note_id: str | None = None,
     ) -> RetrievedContext: ...
 
 

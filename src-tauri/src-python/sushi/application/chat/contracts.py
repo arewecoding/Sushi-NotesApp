@@ -7,6 +7,9 @@ from enum import Enum
 from typing import Literal
 
 
+ChatScope = Literal["vault", "note"]
+
+
 ChatStrategy = Literal[
     "fts5",
     "direct_recall",
@@ -19,6 +22,8 @@ ChatStrategy = Literal[
 class ChatCommand:
     query: str
     session_id: str
+    scope: ChatScope = "vault"
+    note_id: str | None = None
     correlation_id: str | None = None
 
 

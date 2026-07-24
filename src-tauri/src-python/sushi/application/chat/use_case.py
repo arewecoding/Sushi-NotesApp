@@ -44,6 +44,7 @@ class ChatUseCase:
         history_limit: int = 12,
         max_query_chars: int = 8_000,
         max_session_chars: int = 128,
+        max_note_id_chars: int = 128,
         max_citations: int = 8,
     ) -> None:
         self._retriever = retriever
@@ -54,6 +55,7 @@ class ChatUseCase:
         self._history_limit = history_limit
         self._max_query_chars = max_query_chars
         self._max_session_chars = max_session_chars
+        self._max_note_id_chars = max_note_id_chars
         self._max_citations = max_citations
 
     async def execute(self, command: ChatCommand) -> ChatResult:
@@ -62,8 +64,14 @@ class ChatUseCase:
         correlation_id = command.correlation_id or self._ids.new_id("correlation")
         query = command.query.strip()
         session_id = command.session_id.strip()
+        note_id = command.note_id.strip() if command.note_id is not None else None
 
-        validation_error = self._validate(query=query, session_id=session_id)
+        validation_error = self._validate(
+            query=query,
+            session_id=session_id,
+            scope=command.scope,
+            note_id=note_id,
+        )
         if validation_error is not None:
             return self._failure(
                 run_id=run_id,
@@ -78,7 +86,12 @@ class ChatUseCase:
                 session_id,
                 limit=self._history_limit,
             )
-            context = await self._retriever.retrieve(query, history=history)
+            context = await self._retriever.retrieve(
+                query,
+                history=history,
+                scope=command.scope,
+                note_id=note_id,
+            )
 
             if not context.evidence:
                 answer = self.NO_CONTEXT_ANSWER
@@ -178,7 +191,14 @@ class ChatUseCase:
                 started=started,
             )
 
-    def _validate(self, *, query: str, session_id: str) -> ChatError | None:
+    def _validate(
+        self,
+        *,
+        query: str,
+        session_id: str,
+        scope: str,
+        note_id: str | None,
+    ) -> ChatError | None:
         if not query:
             return ChatError(
                 code=ChatErrorCode.INVALID_REQUEST,
@@ -195,6 +215,31 @@ class ChatUseCase:
             return ChatError(
                 code=ChatErrorCode.INVALID_REQUEST,
                 message="The chat session is invalid. Start a new conversation.",
+                retryable=False,
+            )
+        if scope not in ("vault", "note"):
+            return ChatError(
+                code=ChatErrorCode.INVALID_REQUEST,
+                message="Choose either vault or note scope before asking a question.",
+                retryable=False,
+            )
+        if scope == "note":
+            if not note_id:
+                return ChatError(
+                    code=ChatErrorCode.INVALID_REQUEST,
+                    message="Choose a note before using current-note chat.",
+                    retryable=False,
+                )
+            if len(note_id) > self._max_note_id_chars:
+                return ChatError(
+                    code=ChatErrorCode.INVALID_REQUEST,
+                    message="The selected note is invalid. Reopen it and try again.",
+                    retryable=False,
+                )
+        elif note_id is not None:
+            return ChatError(
+                code=ChatErrorCode.INVALID_REQUEST,
+                message="Vault-wide chat cannot target a single note.",
                 retryable=False,
             )
         return None

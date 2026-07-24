@@ -7,7 +7,12 @@ import re
 import time
 from typing import Sequence
 
-from sushi.application.chat.contracts import ChatTurn, RetrievedContext, RetrievedEvidence
+from sushi.application.chat.contracts import (
+    ChatScope,
+    ChatTurn,
+    RetrievedContext,
+    RetrievedEvidence,
+)
 from sushi.application.chat.errors import RetrievalFailed
 from sushi.domains.knowledge.index import KnowledgeIndex
 
@@ -33,11 +38,19 @@ class FtsRetrieverAdapter:
         query: str,
         *,
         history: Sequence[ChatTurn],
+        scope: ChatScope = "vault",
+        note_id: str | None = None,
     ) -> RetrievedContext:
         del history
         started = time.perf_counter()
         try:
-            hits = await asyncio.to_thread(self._index.search, query, limit=self._limit)
+            scoped_note_id = note_id if scope == "note" else None
+            hits = await asyncio.to_thread(
+                self._index.search,
+                query,
+                limit=self._limit,
+                note_id=scoped_note_id,
+            )
         except Exception as exc:
             raise RetrievalFailed() from exc
 

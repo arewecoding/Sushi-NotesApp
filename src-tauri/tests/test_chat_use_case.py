@@ -83,12 +83,40 @@ class ChatUseCaseTests(unittest.IsolatedAsyncioTestCase):
         self.conversations.load_recent.assert_awaited_once_with(
             "session-1", limit=12
         )
-        self.retriever.retrieve.assert_awaited_once_with("question", history=())
+        self.retriever.retrieve.assert_awaited_once_with(
+            "question",
+            history=(),
+            scope="vault",
+            note_id=None,
+        )
         self.conversations.append_exchange.assert_awaited_once_with(
             "session-1",
             user_message="question",
             assistant_message="Grounded answer",
             run_id="chat_run-1",
+        )
+
+    async def test_note_scope_is_passed_to_retrieval(self) -> None:
+        self.retriever.retrieve.return_value = _context(_evidence("first"))
+        self.generator.generate.return_value = GeneratedAnswer(
+            text="Grounded answer",
+            model="test-model",
+        )
+
+        await self.use_case.execute(
+            ChatCommand(
+                "question",
+                "session-1",
+                scope="note",
+                note_id="note-123",
+            )
+        )
+
+        self.retriever.retrieve.assert_awaited_once_with(
+            "question",
+            history=(),
+            scope="note",
+            note_id="note-123",
         )
 
     async def test_no_context_skips_generation_and_returns_success(self) -> None:
@@ -109,6 +137,31 @@ class ChatUseCaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("error", result.status)
         self.assertEqual(ChatErrorCode.INVALID_REQUEST, result.error.code)
         self.conversations.load_recent.assert_not_awaited()
+        self.retriever.retrieve.assert_not_awaited()
+        self.generator.generate.assert_not_awaited()
+
+    async def test_note_scope_requires_note_id(self) -> None:
+        result = await self.use_case.execute(
+            ChatCommand("question", "session-1", scope="note")
+        )
+
+        self.assertEqual("error", result.status)
+        self.assertEqual(ChatErrorCode.INVALID_REQUEST, result.error.code)
+        self.retriever.retrieve.assert_not_awaited()
+        self.generator.generate.assert_not_awaited()
+
+    async def test_vault_scope_rejects_note_id(self) -> None:
+        result = await self.use_case.execute(
+            ChatCommand(
+                "question",
+                "session-1",
+                scope="vault",
+                note_id="note-123",
+            )
+        )
+
+        self.assertEqual("error", result.status)
+        self.assertEqual(ChatErrorCode.INVALID_REQUEST, result.error.code)
         self.retriever.retrieve.assert_not_awaited()
         self.generator.generate.assert_not_awaited()
 
