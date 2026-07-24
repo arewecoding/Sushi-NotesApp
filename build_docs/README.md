@@ -31,12 +31,14 @@ should be edited deliberately and remain useful without the original session.
 
 ## Working rules
 
-1. Open or update an issue in `PROJECT_BOARD.md` before substantial work.
+1. Open or update an issue in the Linear **Sushi** team before substantial
+   work. `PROJECT_BOARD.md` contains links and migration history only.
 2. Create a dated session directory when work needs logs, experiments, or
    intermediate reports. Small documentation-only changes do not need one.
 3. Do not place secrets, API keys, personal vault content, generated binaries,
    dependency trees, or complete debug logs here.
-4. At the end of a session, summarize the result and link the relevant issue.
+4. At the end of a session, summarize the result and link the relevant Linear
+   issue.
 5. Promote reusable conclusions to the appropriate `permanent/` section.
 6. Move stable user/developer guidance to `documentation/`; link to it rather
    than maintaining two canonical copies.
