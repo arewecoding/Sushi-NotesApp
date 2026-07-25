@@ -1,28 +1,25 @@
-"""
-Sushi Agent Service
-===================
-Wraps the OpenAI Agents SDK orchestrator.
-"""
+"""Application-level lifecycle wrapper for the chat-first agent runtime."""
+
+from __future__ import annotations
+
 from collections.abc import AsyncIterator
 
 import structlog
 
-from sushi.application.agents import AgentConversationStore
 from sushi.application.agents.contracts import (
     AgentChatRequest,
     AgentChatResult,
     AgentStreamEvent,
 )
 from sushi.application.agents.runtime import AgentRuntime
+from sushi.application.agents.sessions import AgentConversationStore
 from sushi.domains.agents.system.agent.agent.settings import Settings
 
 log = structlog.get_logger(__name__)
 
 
 class AgentService:
-    """
-    Lifecycle wrapper around the OpenAI Agents SDK Orchestrator.
-    """
+    """Lifecycle wrapper around the application-facing agent runtime."""
 
     def __init__(
         self,
@@ -81,9 +78,7 @@ class AgentService:
             yield event
 
     async def query(self, message: str, session_id: str) -> str:
-        """
-        Send a query to the orchestrator agent and get the response text.
-        """
+        """Compatibility shim that returns only the assistant text output."""
         log.info("agent_query_started", session_id=session_id)
 
         response = await self.run(

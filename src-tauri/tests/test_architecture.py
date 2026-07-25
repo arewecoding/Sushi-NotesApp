@@ -19,6 +19,8 @@ SPEC.loader.exec_module(CHECKER)
 
 EXPECTED_COMMANDS = {
     "add_block",
+    "agent_chat",
+    "agent_chat_stream",
     "close_pdf_cmd",
     "create_block_cmd",
     "create_canvas_file_cmd",
@@ -79,6 +81,7 @@ class ArchitectureTests(unittest.TestCase):
 
     def test_compatibility_facade_registers_every_command_module(self) -> None:
         expected_modules = {
+            "agents",
             "canvas",
             "diagnostics",
             "flags",
@@ -117,7 +120,7 @@ class ArchitectureTests(unittest.TestCase):
         system = (package / "agent_system" / "__init__.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn("sushi.domains.agents.service", service)
+        self.assertIn("sushi.application.agents.service", service)
         self.assertIn("sushi.domains.agents", system)
 
     def test_note_vault_compatibility_modules_remain_available(self) -> None:

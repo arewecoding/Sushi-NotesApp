@@ -1,5 +1,5 @@
-"""Compatibility import for the agent domain service."""
+"""Compatibility import for the application-level agent service."""
 
-from sushi.domains.agents.service import AgentService
+from sushi.application.agents.service import AgentService
 
 __all__ = ["AgentService"]

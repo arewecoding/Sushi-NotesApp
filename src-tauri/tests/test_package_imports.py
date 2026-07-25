@@ -8,8 +8,15 @@ import unittest
 
 
 class PackageImportTests(unittest.TestCase):
+    def setUp(self) -> None:
+        for module_name in (
+            "pytauri",
+            "sushi.bootstrap",
+            "sushi",
+        ):
+            sys.modules.pop(module_name, None)
+
     def test_importing_sushi_does_not_load_tauri_or_bootstrap(self) -> None:
-        sys.modules.pop("sushi", None)
         package = importlib.import_module("sushi")
 
         self.assertEqual((), package.__all__)
