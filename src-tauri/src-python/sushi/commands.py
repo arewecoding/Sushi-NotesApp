@@ -7,6 +7,7 @@ contract during the package migration.
 
 from sushi.ipc.registry import commands
 from sushi.ipc.commands import (
+    agents,
     diagnostics,
     flags,
     notes,

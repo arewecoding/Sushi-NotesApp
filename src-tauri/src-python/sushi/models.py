@@ -372,6 +372,50 @@ class RagStatusResponse(PyTauriModel):
 
 
 # ==========================================
+# Agent Chat Request / Response Models
+# ==========================================
+
+
+class AgentChatRequestModel(PyTauriModel):
+    """Ask the chat-first Sushi agent a question."""
+
+    message: str
+    session_id: str = "default_session"
+    correlation_id: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class AgentChatResponse(PyTauriModel):
+    """Typed result for a chat-first agent turn."""
+
+    status: str  # 'ok' | 'error'
+    run_id: str
+    session_id: str
+    correlation_id: str
+    assistant_name: str
+    output_text: str
+    summary: Optional[str] = None
+    model: Optional[str] = None
+    error_code: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class AgentStreamEventPayload(PyTauriModel):
+    """Streaming event payload emitted during an agent turn."""
+
+    type: str  # 'started' | 'delta' | 'completed' | 'error'
+    run_id: str
+    session_id: str
+    correlation_id: str
+    assistant_name: str
+    text_delta: str = ""
+    output_text: str = ""
+    model: Optional[str] = None
+    error_code: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+# ==========================================
 # Search Request / Response Models
 # ==========================================
 
