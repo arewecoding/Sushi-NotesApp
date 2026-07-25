@@ -26,6 +26,17 @@ class PackageImportTests(unittest.TestCase):
         self.assertNotIn("sushi.bootstrap", sys.modules)
         self.assertNotIn("pytauri", sys.modules)
 
+    def test_application_agent_contracts_can_be_imported_without_tauri(self) -> None:
+        contracts = importlib.import_module("sushi.application.agents.contracts")
+
+        request = contracts.AgentChatRequest(
+            message="hello",
+            session_id="session-1",
+        )
+        self.assertEqual("hello", request.message)
+        self.assertNotIn("sushi.bootstrap", sys.modules)
+        self.assertNotIn("pytauri", sys.modules)
+
 
 if __name__ == "__main__":
     unittest.main()

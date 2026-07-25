@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from uuid import uuid4
 
 from agents import Agent, Runner, AsyncOpenAI, OpenAIChatCompletionsModel, set_tracing_disabled
 
@@ -28,25 +29,35 @@ class OrchestratorAgent:
         self._llm = LLMRuntimeFactory(settings)
         self._llm.configure_sdk_defaults()
 
-    def _build_agent(self) -> Agent:
+    def _build_agent(self, instructions: str) -> Agent:
         """Construct the core SDK agent with base instructions."""
         api_key = self._settings.openai.api_key.get_secret_value() if self._settings.openai.api_key else None
         client = AsyncOpenAI(api_key=api_key, base_url=self._settings.openai.base_url)
-        model = OpenAIChatCompletionsModel(model=self._settings.openai.model, openai_client=client)
+        model_name = self._llm.model_name("orchestrator")
+        model = OpenAIChatCompletionsModel(model=model_name, openai_client=client)
 
         return Agent(
             name="Orchestrator",
-            instructions="You are the orchestrator for the Vadapav/Sushi Notes App. You help users manage their local notes.",
+            instructions=instructions,
             tools=[],  # Setup tools later
             handoffs=[], # Setup handoffs later
             model=model
         )
 
-    async def run(self, request: RunRequest) -> RunResponse:
+    async def run(
+        self,
+        request: RunRequest,
+        *,
+        instructions: str | None = None,
+    ) -> RunResponse:
         """Run one request through the orchestrator synchronously (blocking)."""
 
         try:
-            agent = self._build_agent()
+            agent = self._build_agent(
+                instructions=instructions
+                or "You are Sushi, a helpful chat assistant for the Sushi Notes app."
+            )
+            model_name = self._llm.model_name("orchestrator")
 
             # Using non-streaming runner for base setup
             result = await Runner.run(
@@ -59,11 +70,13 @@ class OrchestratorAgent:
             final_text = final_output if isinstance(final_output, str) else str(final_output)
 
             return RunResponse(
-                run_id="orch_run_" + request.session_id[:8], # Simplified ID
+                run_id="orch_run_" + uuid4().hex[:12],
                 session_id=request.session_id,
+                correlation_id=request.correlation_id,
                 status="completed",
                 output_text=final_text,
-                summary="Completed by orchestrator."
+                summary="Completed by orchestrator.",
+                data={"model": model_name},
             )
 
         except Exception as e:
@@ -71,7 +84,9 @@ class OrchestratorAgent:
             return RunResponse(
                 run_id="orch_run_err",
                 session_id=request.session_id,
+                correlation_id=request.correlation_id,
                 status="failed",
                 output_text=f"**Run failed:** {str(e)}",
-                error_code="backend_unavailable"
+                error_code="backend_unavailable",
+                data={"model": self._llm.model_name("orchestrator")},
             )

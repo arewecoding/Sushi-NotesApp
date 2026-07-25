@@ -1,5 +1,7 @@
-"""Agent orchestration domain."""
+"""Agent orchestration domain.
 
-from sushi.domains.agents.service import AgentService
+Keep package imports side-effect free so domain contracts remain importable in
+lightweight environments and tests.
+"""
 
 __all__ = ["AgentService"]

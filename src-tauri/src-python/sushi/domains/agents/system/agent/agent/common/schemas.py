@@ -22,6 +22,7 @@ class RunResponse(BaseModel):
 
     run_id: str = Field(..., description="Unique ID for this specific run execution.")
     session_id: str = Field(..., description="Conversation/Session ID.")
+    correlation_id: str | None = Field(default=None, description="Optional correlation ID for tracing.")
     status: str = Field(..., description="Run status: 'completed', 'failed', 'cancelled'.")
     output_text: str = Field(default="", description="The final text output from the agent.")
     summary: str | None = Field(default=None, description="Short summary of the result.")
