@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Protocol
 
-from sushi.application.agents.contracts import AgentChatRequest, AgentChatResult
+from sushi.application.agents.contracts import (
+    AgentChatRequest,
+    AgentChatResult,
+    AgentStreamEvent,
+)
 from sushi.application.agents.instruction_loader import InstructionLoader
 from sushi.application.agents.sessions import (
     AgentConversationStore,
     InMemoryAgentConversationStore,
     render_history,
 )
-from sushi.domains.agents.system.agent.agent.common.schemas import RunRequest
+from sushi.domains.agents.system.agent.agent.common.schemas import (
+    RunRequest,
+    RunStreamEvent,
+)
 from sushi.domains.agents.system.agent.agent.settings import Settings
 
 if TYPE_CHECKING:
@@ -27,6 +35,13 @@ class OrchestratorRunner(Protocol):
         *,
         instructions: str | None = None,
     ): ...
+
+    def run_streamed(
+        self,
+        request: RunRequest,
+        *,
+        instructions: str | None = None,
+    ) -> AsyncIterator[RunStreamEvent]: ...
 
 
 class AgentRuntime:
@@ -57,32 +72,21 @@ class AgentRuntime:
 
     async def execute(self, request: AgentChatRequest) -> AgentChatResult:
         """Run one chat turn through the underlying orchestrator shell."""
-        session_id = _normalize_session_id(
-            request.session_id,
-            max_session_chars=self._max_session_chars,
-        )
-        correlation_id = (request.correlation_id or "").strip() or "correlation-missing"
-        history = await self._conversations.load_recent(
-            session_id,
-            limit=self._history_limit,
-        )
-        prompt_message = _compose_turn_input(request.message, history)
-        metadata = dict(request.metadata)
-        metadata.setdefault("history_turns", len(history))
+        prepared = await self._prepare_request(request)
 
         response = await self._orchestrator.run(
             RunRequest(
-                message=prompt_message,
-                session_id=session_id,
-                correlation_id=correlation_id,
-                metadata=metadata,
+                message=prepared.prompt_message,
+                session_id=prepared.session_id,
+                correlation_id=prepared.correlation_id,
+                metadata=prepared.metadata,
             ),
             instructions=self._instruction_loader.load_orchestrator_instructions(),
         )
 
         if response.status == "completed" and response.output_text.strip():
             await self._conversations.append_exchange(
-                session_id,
+                prepared.session_id,
                 user_message=request.message,
                 assistant_message=response.output_text,
                 run_id=response.run_id,
@@ -92,7 +96,7 @@ class AgentRuntime:
             status="ok" if response.status == "completed" else "error",
             run_id=response.run_id,
             session_id=response.session_id,
-            correlation_id=response.correlation_id or correlation_id,
+            correlation_id=response.correlation_id or prepared.correlation_id,
             output_text=response.output_text,
             assistant_name="sushi",
             summary=response.summary,
@@ -100,8 +104,87 @@ class AgentRuntime:
             error_code=response.error_code,
             metadata={
                 **dict(response.data),
-                "history_turns": len(history),
+                "history_turns": prepared.history_turns,
             },
+        )
+
+    async def execute_stream(
+        self,
+        request: AgentChatRequest,
+    ) -> AsyncIterator[AgentStreamEvent]:
+        """Run one chat turn and emit normalized stream events."""
+        prepared = await self._prepare_request(request)
+        started_emitted = False
+        terminal_event: AgentStreamEvent | None = None
+
+        async for event in self._orchestrator.run_streamed(
+            RunRequest(
+                message=prepared.prompt_message,
+                session_id=prepared.session_id,
+                correlation_id=prepared.correlation_id,
+                metadata=prepared.metadata,
+            ),
+            instructions=self._instruction_loader.load_orchestrator_instructions(),
+        ):
+            normalized = _map_stream_event(
+                event,
+                fallback_correlation_id=prepared.correlation_id,
+                history_turns=prepared.history_turns,
+            )
+            if normalized.type == "started":
+                started_emitted = True
+            elif normalized.type == "completed":
+                terminal_event = normalized
+                if normalized.output_text.strip():
+                    await self._conversations.append_exchange(
+                        prepared.session_id,
+                        user_message=request.message,
+                        assistant_message=normalized.output_text,
+                        run_id=normalized.run_id,
+                    )
+            elif normalized.type == "error":
+                terminal_event = normalized
+            yield normalized
+
+        if not started_emitted:
+            yield AgentStreamEvent(
+                type="started",
+                run_id="orch_run_missing",
+                session_id=prepared.session_id,
+                correlation_id=prepared.correlation_id,
+                assistant_name="sushi",
+                metadata={"history_turns": prepared.history_turns},
+            )
+
+        if terminal_event is None:
+            yield AgentStreamEvent(
+                type="error",
+                run_id="orch_run_incomplete",
+                session_id=prepared.session_id,
+                correlation_id=prepared.correlation_id,
+                assistant_name="sushi",
+                error_code="stream_incomplete",
+                metadata={"history_turns": prepared.history_turns},
+            )
+
+    async def _prepare_request(self, request: AgentChatRequest) -> "_PreparedRunRequest":
+        session_id = _normalize_session_id(
+            request.session_id,
+            max_session_chars=self._max_session_chars,
+        )
+        correlation_id = (request.correlation_id or "").strip() or "correlation-missing"
+        history = await self._conversations.load_recent(
+            session_id,
+            limit=self._history_limit,
+        )
+        metadata = dict(request.metadata)
+        metadata.setdefault("history_turns", len(history))
+        return _PreparedRunRequest(
+            session_id=session_id,
+            correlation_id=correlation_id,
+            prompt_message=_compose_turn_input(request.message, history),
+            metadata=metadata,
+            history_turns=len(history),
         )
 
 
@@ -126,4 +209,50 @@ def _compose_turn_input(message: str, history) -> str:
         f"{prior_history}\n\n"
         "Latest user message:\n"
         f"{message}"
+    )
+
+
+class _PreparedRunRequest:
+    def __init__(
+        self,
+        *,
+        session_id: str,
+        correlation_id: str,
+        prompt_message: str,
+        metadata: dict[str, object],
+        history_turns: int,
+    ) -> None:
+        self.session_id = session_id
+        self.correlation_id = correlation_id
+        self.prompt_message = prompt_message
+        self.metadata = metadata
+        self.history_turns = history_turns
+
+
+def _map_stream_event(
+    event: RunStreamEvent,
+    *,
+    fallback_correlation_id: str,
+    history_turns: int,
+) -> AgentStreamEvent:
+    event_type = {
+        "started": "started",
+        "output_text_delta": "delta",
+        "completed": "completed",
+        "failed": "error",
+    }[event.type]
+    return AgentStreamEvent(
+        type=event_type,
+        run_id=event.run_id,
+        session_id=event.session_id,
+        correlation_id=event.correlation_id or fallback_correlation_id,
+        assistant_name="sushi",
+        text_delta=event.text_delta,
+        output_text=event.output_text,
+        model=_read_model_name(event.data),
+        error_code=event.error_code,
+        metadata={
+            **dict(event.data),
+            "history_turns": history_turns,
+        },
     )

@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 
 AgentResultStatus = Literal["ok", "error"]
+AgentStreamEventType = Literal["started", "delta", "completed", "error"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +39,22 @@ class AgentChatResult:
     output_text: str
     assistant_name: str
     summary: str | None = None
+    model: str | None = None
+    error_code: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class AgentStreamEvent:
+    """Normalized streaming event for one application-level agent run."""
+
+    type: AgentStreamEventType
+    run_id: str
+    session_id: str
+    correlation_id: str
+    assistant_name: str
+    text_delta: str = ""
+    output_text: str = ""
     model: str | None = None
     error_code: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)

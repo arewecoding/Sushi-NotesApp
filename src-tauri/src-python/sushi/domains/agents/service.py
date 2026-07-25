@@ -3,9 +3,15 @@ Sushi Agent Service
 ===================
 Wraps the OpenAI Agents SDK orchestrator.
 """
+from collections.abc import AsyncIterator
+
 import structlog
 
-from sushi.application.agents.contracts import AgentChatRequest, AgentChatResult
+from sushi.application.agents.contracts import (
+    AgentChatRequest,
+    AgentChatResult,
+    AgentStreamEvent,
+)
 from sushi.application.agents.runtime import AgentRuntime
 from sushi.domains.agents.system.agent.agent.settings import Settings
 
@@ -28,6 +34,11 @@ class AgentService:
     async def run(self, request: AgentChatRequest) -> AgentChatResult:
         """Execute one application-level agent chat request."""
         return await self._runtime.execute(request)
+
+    async def stream(self, request: AgentChatRequest) -> AsyncIterator[AgentStreamEvent]:
+        """Stream one application-level agent chat request."""
+        async for event in self._runtime.execute_stream(request):
+            yield event
 
     async def query(self, message: str, session_id: str) -> str:
         """

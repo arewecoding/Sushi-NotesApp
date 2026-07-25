@@ -8,6 +8,7 @@ __all__ = [
     "AgentChatRequest",
     "AgentChatTurn",
     "AgentChatResult",
+    "AgentStreamEvent",
     "AgentRuntime",
     "InstructionLoader",
     "InMemoryAgentConversationStore",
