@@ -8,6 +8,7 @@ from sushi.application.agents.instruction_loader import (
     InstructionLoader,
 )
 from sushi.application.agents.runtime import AgentRuntime
+from sushi.application.agents.sessions import InMemoryAgentConversationStore
 from sushi.domains.agents.system.agent.agent.common.schemas import RunResponse
 from sushi.domains.agents.system.agent.agent.settings import Settings
 
@@ -78,7 +79,7 @@ class AgentRuntimeTests(unittest.IsolatedAsyncioTestCase):
         request, instructions = orchestrator.calls[0]
         self.assertEqual("session-1", request.session_id)
         self.assertEqual("corr-1", request.correlation_id)
-        self.assertEqual({"source": "test"}, request.metadata)
+        self.assertEqual({"source": "test", "history_turns": 0}, request.metadata)
         self.assertEqual("Test instructions", instructions)
 
     async def test_runtime_maps_failures_without_throwing(self) -> None:
@@ -110,6 +111,102 @@ class AgentRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("default_session", result.session_id)
         self.assertEqual("correlation-missing", result.correlation_id)
         self.assertEqual("backend_unavailable", result.error_code)
+
+    async def test_runtime_replays_recent_history_and_persists_exchange(self) -> None:
+        orchestrator = _StubOrchestrator(
+            RunResponse(
+                run_id="run-2",
+                session_id="session-1",
+                correlation_id="corr-2",
+                status="completed",
+                output_text="Second answer",
+                summary="Completed",
+                data={"model": "gemini-2.5-flash"},
+            )
+        )
+        conversations = InMemoryAgentConversationStore()
+        await conversations.append_exchange(
+            "session-1",
+            user_message="First question",
+            assistant_message="First answer",
+            run_id="run-1",
+        )
+        runtime = AgentRuntime(
+            Settings(),
+            orchestrator=orchestrator,
+            instruction_loader=_StubInstructionLoader("Test instructions"),
+            conversations=conversations,
+        )
+
+        result = await runtime.execute(
+            AgentChatRequest(
+                message="Second question",
+                session_id="session-1",
+                correlation_id="corr-2",
+            )
+        )
+
+        request, _instructions = orchestrator.calls[0]
+        self.assertIn("Recent conversation:", request.message)
+        self.assertIn("User: First question", request.message)
+        self.assertIn("Assistant: First answer", request.message)
+        self.assertIn("Latest user message:\nSecond question", request.message)
+        self.assertEqual(2, result.metadata["history_turns"])
+
+        persisted = await conversations.load_recent("session-1", limit=10)
+        self.assertEqual(
+            [
+                ("user", "First question"),
+                ("assistant", "First answer"),
+                ("user", "Second question"),
+                ("assistant", "Second answer"),
+            ],
+            [(turn.role, turn.content) for turn in persisted],
+        )
+
+    async def test_runtime_keeps_sessions_isolated(self) -> None:
+        conversations = InMemoryAgentConversationStore()
+        await conversations.append_exchange(
+            "session-a",
+            user_message="Alpha question",
+            assistant_message="Alpha answer",
+            run_id="run-a",
+        )
+        runtime = AgentRuntime(
+            Settings(),
+            orchestrator=_StubOrchestrator(
+                RunResponse(
+                    run_id="run-b",
+                    session_id="session-b",
+                    correlation_id="corr-b",
+                    status="completed",
+                    output_text="Beta answer",
+                    summary="Completed",
+                    data={},
+                )
+            ),
+            instruction_loader=_StubInstructionLoader("Test instructions"),
+            conversations=conversations,
+        )
+
+        await runtime.execute(
+            AgentChatRequest(
+                message="Beta question",
+                session_id="session-b",
+                correlation_id="corr-b",
+            )
+        )
+
+        session_a = await conversations.load_recent("session-a", limit=10)
+        session_b = await conversations.load_recent("session-b", limit=10)
+        self.assertEqual(
+            [("user", "Alpha question"), ("assistant", "Alpha answer")],
+            [(turn.role, turn.content) for turn in session_a],
+        )
+        self.assertEqual(
+            [("user", "Beta question"), ("assistant", "Beta answer")],
+            [(turn.role, turn.content) for turn in session_b],
+        )
 
 
 if __name__ == "__main__":

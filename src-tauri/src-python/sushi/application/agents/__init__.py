@@ -6,7 +6,9 @@ their concrete modules or through explicit consumers.
 
 __all__ = [
     "AgentChatRequest",
+    "AgentChatTurn",
     "AgentChatResult",
     "AgentRuntime",
     "InstructionLoader",
+    "InMemoryAgentConversationStore",
 ]

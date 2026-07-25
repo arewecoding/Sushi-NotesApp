@@ -10,6 +10,14 @@ AgentResultStatus = Literal["ok", "error"]
 
 
 @dataclass(frozen=True, slots=True)
+class AgentChatTurn:
+    """One persisted turn inside an agent conversation session."""
+
+    role: Literal["user", "assistant"]
+    content: str
+
+
+@dataclass(frozen=True, slots=True)
 class AgentChatRequest:
     """One user-to-agent chat turn issued by the application layer."""
 
