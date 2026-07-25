@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+import logging
 from typing import TYPE_CHECKING, Protocol
 
 from sushi.application.agents.contracts import (
@@ -26,6 +27,8 @@ if TYPE_CHECKING:
     from sushi.domains.agents.system.agent.agent.agents.orchestrator.agent import (
         OrchestratorAgent,
     )
+
+log = logging.getLogger(__name__)
 
 
 class OrchestratorRunner(Protocol):
@@ -54,6 +57,7 @@ class AgentRuntime:
         orchestrator: OrchestratorRunner | None = None,
         instruction_loader: InstructionLoader | None = None,
         conversations: AgentConversationStore | None = None,
+        startup_error: str | None = None,
         history_limit: int = 12,
         max_session_chars: int = 128,
     ) -> None:
@@ -67,12 +71,28 @@ class AgentRuntime:
         self._orchestrator = orchestrator
         self._instruction_loader = instruction_loader or InstructionLoader()
         self._conversations = conversations or InMemoryAgentConversationStore()
+        self._startup_error = startup_error
         self._history_limit = history_limit
         self._max_session_chars = max_session_chars
 
     async def execute(self, request: AgentChatRequest) -> AgentChatResult:
         """Run one chat turn through the underlying orchestrator shell."""
         prepared = await self._prepare_request(request)
+        config_error = self._configuration_error(prepared)
+        if config_error is not None:
+            return config_error
+
+        logger = logging.LoggerAdapter(
+            log,
+            {
+                "session_id": prepared.session_id,
+                "correlation_id": prepared.correlation_id,
+            },
+        )
+        logger.info(
+            "agent_runtime_execute_started history_turns=%s",
+            prepared.history_turns,
+        )
 
         response = await self._orchestrator.run(
             RunRequest(
@@ -92,7 +112,7 @@ class AgentRuntime:
                 run_id=response.run_id,
             )
 
-        return AgentChatResult(
+        result = AgentChatResult(
             status="ok" if response.status == "completed" else "error",
             run_id=response.run_id,
             session_id=response.session_id,
@@ -107,6 +127,13 @@ class AgentRuntime:
                 "history_turns": prepared.history_turns,
             },
         )
+        logger.info(
+            "agent_runtime_execute_finished run_id=%s status=%s error_code=%s",
+            result.run_id,
+            result.status,
+            result.error_code,
+        )
+        return result
 
     async def execute_stream(
         self,
@@ -114,6 +141,22 @@ class AgentRuntime:
     ) -> AsyncIterator[AgentStreamEvent]:
         """Run one chat turn and emit normalized stream events."""
         prepared = await self._prepare_request(request)
+        config_error = self._configuration_error(prepared)
+        if config_error is not None:
+            yield _result_to_stream_event(config_error)
+            return
+
+        logger = logging.LoggerAdapter(
+            log,
+            {
+                "session_id": prepared.session_id,
+                "correlation_id": prepared.correlation_id,
+            },
+        )
+        logger.info(
+            "agent_runtime_stream_started history_turns=%s",
+            prepared.history_turns,
+        )
         started_emitted = False
         terminal_event: AgentStreamEvent | None = None
 
@@ -166,6 +209,18 @@ class AgentRuntime:
                 error_code="stream_incomplete",
                 metadata={"history_turns": prepared.history_turns},
             )
+            logger.warning(
+                "agent_runtime_stream_incomplete run_id=%s",
+                "orch_run_incomplete",
+            )
+            return
+
+        logger.info(
+            "agent_runtime_stream_finished run_id=%s event_type=%s error_code=%s",
+            terminal_event.run_id,
+            terminal_event.type,
+            terminal_event.error_code,
+        )
 
     async def _prepare_request(self, request: AgentChatRequest) -> "_PreparedRunRequest":
         session_id = _normalize_session_id(
@@ -185,6 +240,49 @@ class AgentRuntime:
             prompt_message=_compose_turn_input(request.message, history),
             metadata=metadata,
             history_turns=len(history),
+        )
+
+    def _configuration_error(
+        self,
+        prepared: "_PreparedRunRequest",
+    ) -> AgentChatResult | None:
+        if self._startup_error:
+            return AgentChatResult(
+                status="error",
+                run_id="agent-config-invalid",
+                session_id=prepared.session_id,
+                correlation_id=prepared.correlation_id,
+                output_text=(
+                    "The local agent configuration is invalid. Fix the saved "
+                    "AI settings and restart Sushi."
+                ),
+                assistant_name="sushi",
+                error_code="agent_config_invalid",
+                metadata={
+                    "history_turns": prepared.history_turns,
+                    "degraded_mode": True,
+                },
+            )
+
+        missing_code = self._settings.openai.missing_configuration_code()
+        if missing_code is None:
+            return None
+
+        return AgentChatResult(
+            status="error",
+            run_id="agent-config-missing",
+            session_id=prepared.session_id,
+            correlation_id=prepared.correlation_id,
+            output_text=(
+                "The local agent is not configured yet. Add your AI provider "
+                "key in Settings and try again."
+            ),
+            assistant_name="sushi",
+            error_code=missing_code,
+            metadata={
+                "history_turns": prepared.history_turns,
+                "degraded_mode": True,
+            },
         )
 
 
@@ -255,4 +353,18 @@ def _map_stream_event(
             **dict(event.data),
             "history_turns": history_turns,
         },
+    )
+
+
+def _result_to_stream_event(result: AgentChatResult) -> AgentStreamEvent:
+    return AgentStreamEvent(
+        type="error",
+        run_id=result.run_id,
+        session_id=result.session_id,
+        correlation_id=result.correlation_id,
+        assistant_name=result.assistant_name,
+        output_text=result.output_text,
+        model=result.model,
+        error_code=result.error_code,
+        metadata=result.metadata,
     )

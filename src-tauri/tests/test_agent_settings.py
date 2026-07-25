@@ -49,6 +49,10 @@ class AgentSettingsTests(unittest.TestCase):
             )
 
         self.assertIsNone(settings.openai.api_key)
+        self.assertEqual(
+            "agent_api_key_missing",
+            settings.openai.missing_configuration_code(),
+        )
 
     def test_key_file_and_rag_model_configure_the_agent(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -103,6 +107,7 @@ class AgentSettingsTests(unittest.TestCase):
             "environment-key", settings.openai.api_key.get_secret_value()
         )
         self.assertEqual("environment-model", settings.openai.model)
+        self.assertIsNone(settings.openai.missing_configuration_code())
 
     def test_complete_environment_does_not_parse_unused_local_config(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

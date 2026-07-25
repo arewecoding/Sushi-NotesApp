@@ -12,7 +12,11 @@ from sushi.application.agents.contracts import (
 )
 from sushi.application.agents.instruction_loader import InstructionLoader
 from sushi.application.agents.runtime import AgentRuntime
-from sushi.application.agents.sessions import InMemoryAgentConversationStore
+from sushi.application.agents.sessions import (
+    AgentConversationStore,
+    FileBackedAgentConversationStore,
+    InMemoryAgentConversationStore,
+)
 
 __all__ = [
     "AgentChatRequest",
@@ -21,5 +25,7 @@ __all__ = [
     "AgentStreamEvent",
     "AgentRuntime",
     "InstructionLoader",
+    "AgentConversationStore",
+    "FileBackedAgentConversationStore",
     "InMemoryAgentConversationStore",
 ]

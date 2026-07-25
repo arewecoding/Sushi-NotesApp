@@ -18,6 +18,7 @@ from anyio.from_thread import start_blocking_portal  # noqa: E402
 from pytauri import AppHandle, Emitter, Manager, builder_factory, context_factory  # noqa: E402
 
 from sushi.agent_service import AgentService  # noqa: E402
+from sushi.application.agents import FileBackedAgentConversationStore  # noqa: E402
 from sushi.application.chat.runtime_service import KnowledgeRuntimeService  # noqa: E402
 from sushi.commands import commands  # noqa: E402
 from sushi.domains.agents.system.agent.agent.settings import (  # noqa: E402
@@ -49,6 +50,7 @@ if not _vault_path_str:
     )
 
 VAULT_PATH = Path(_vault_path_str)
+AGENT_DATA_DIR = Path.home() / ".sushi" / "agent_conversations"
 
 
 def _emit_progress(app_handle: AppHandle, stage: str, message: str) -> None:
@@ -131,13 +133,20 @@ def setup(app_handle: AppHandle) -> None:
     )
 
     sys_log.log(LogSource.SYSTEM, LogLevel.INFO, "Initializing AgentService...")
+    agent_startup_error: str | None = None
     try:
         agent_settings = AgentSettings.from_config_dir(_CONFIG_DIR)
     except AgentConfigurationError as exc:
         sys_log.log(LogSource.SYSTEM, LogLevel.WARNING, str(exc))
+        agent_startup_error = str(exc)
         agent_settings = AgentSettings()
 
-    agent_service = AgentService(agent_settings)
+    agent_conversations = FileBackedAgentConversationStore(AGENT_DATA_DIR)
+    agent_service = AgentService(
+        agent_settings,
+        conversations=agent_conversations,
+        startup_error=agent_startup_error,
+    )
     agent_service.start()
     Manager.manage(app_handle, agent_service)
     sys_log.log(

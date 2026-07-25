@@ -81,6 +81,23 @@ class OpenAISettings(BaseSettings):
         description="Reasoning effort for capable models (low, medium, high)",
     )
 
+    def configured_api_key(self) -> str | None:
+        if self.api_key is None:
+            return None
+        value = self.api_key.get_secret_value().strip()
+        return value or None
+
+    def configured_model(self) -> str | None:
+        value = self.model.strip() if isinstance(self.model, str) else ""
+        return value or None
+
+    def missing_configuration_code(self) -> str | None:
+        if self.configured_api_key() is None:
+            return "agent_api_key_missing"
+        if self.configured_model() is None:
+            return "agent_model_missing"
+        return None
+
 
 class OrchestratorSettings(BaseSettings):
     """Orchestrator-specific configuration."""

@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 import unittest
+import tempfile
+from pathlib import Path
+
+from pydantic import SecretStr
 
 from sushi.application.agents.contracts import AgentChatRequest
 from sushi.application.agents.instruction_loader import (
@@ -9,9 +13,12 @@ from sushi.application.agents.instruction_loader import (
     InstructionLoader,
 )
 from sushi.application.agents.runtime import AgentRuntime
-from sushi.application.agents.sessions import InMemoryAgentConversationStore
+from sushi.application.agents.sessions import (
+    FileBackedAgentConversationStore,
+    InMemoryAgentConversationStore,
+)
 from sushi.domains.agents.system.agent.agent.common.schemas import RunResponse, RunStreamEvent
-from sushi.domains.agents.system.agent.agent.settings import Settings
+from sushi.domains.agents.system.agent.agent.settings import OpenAISettings, Settings
 
 
 class _StubInstructionLoader:
@@ -44,6 +51,12 @@ class _StubOrchestrator:
             yield event
 
 
+def _configured_settings() -> Settings:
+    return Settings(
+        openai=OpenAISettings(api_key=SecretStr("test-key"), model="test-model")
+    )
+
+
 class AgentInstructionLoaderTests(unittest.TestCase):
     def test_loader_reads_packaged_orchestrator_instructions(self) -> None:
         instructions = InstructionLoader().load_orchestrator_instructions()
@@ -56,6 +69,24 @@ class AgentInstructionLoaderTests(unittest.TestCase):
 
 
 class AgentRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_file_backed_store_persists_turns_across_instances(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            first = FileBackedAgentConversationStore(Path(temp_dir))
+            await first.append_exchange(
+                "session-persisted",
+                user_message="Hello",
+                assistant_message="Hi there",
+                run_id="run-1",
+            )
+
+            second = FileBackedAgentConversationStore(Path(temp_dir))
+            persisted = await second.load_recent("session-persisted", limit=10)
+
+        self.assertEqual(
+            [("user", "Hello"), ("assistant", "Hi there")],
+            [(turn.role, turn.content) for turn in persisted],
+        )
+
     async def test_runtime_normalizes_request_and_maps_success(self) -> None:
         orchestrator = _StubOrchestrator(
             RunResponse(
@@ -69,7 +100,7 @@ class AgentRuntimeTests(unittest.IsolatedAsyncioTestCase):
             )
         )
         runtime = AgentRuntime(
-            Settings(),
+            _configured_settings(),
             orchestrator=orchestrator,
             instruction_loader=_StubInstructionLoader("Test instructions"),
         )
@@ -97,7 +128,7 @@ class AgentRuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_runtime_maps_failures_without_throwing(self) -> None:
         runtime = AgentRuntime(
-            Settings(),
+            _configured_settings(),
             orchestrator=_StubOrchestrator(
                 RunResponse(
                     run_id="run-err",
@@ -125,6 +156,66 @@ class AgentRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("correlation-missing", result.correlation_id)
         self.assertEqual("backend_unavailable", result.error_code)
 
+    async def test_runtime_returns_degraded_error_when_agent_key_is_missing(self) -> None:
+        runtime = AgentRuntime(
+            Settings(),
+            orchestrator=_StubOrchestrator(
+                RunResponse(
+                    run_id="unused",
+                    session_id="unused",
+                    correlation_id="unused",
+                    status="completed",
+                    output_text="unused",
+                    data={},
+                )
+            ),
+            instruction_loader=_StubInstructionLoader("Test instructions"),
+        )
+
+        result = await runtime.execute(
+            AgentChatRequest(
+                message="Hello",
+                session_id="session-1",
+                correlation_id="corr-1",
+            )
+        )
+
+        self.assertEqual("error", result.status)
+        self.assertEqual("agent_api_key_missing", result.error_code)
+        self.assertTrue(result.metadata["degraded_mode"])
+
+    async def test_runtime_stream_returns_degraded_error_when_agent_key_is_missing(
+        self,
+    ) -> None:
+        runtime = AgentRuntime(
+            Settings(),
+            orchestrator=_StubOrchestrator(
+                RunResponse(
+                    run_id="unused",
+                    session_id="unused",
+                    correlation_id="unused",
+                    status="completed",
+                    output_text="unused",
+                    data={},
+                )
+            ),
+            instruction_loader=_StubInstructionLoader("Test instructions"),
+        )
+
+        events = [
+            event
+            async for event in runtime.execute_stream(
+                AgentChatRequest(
+                    message="Hello",
+                    session_id="session-1",
+                    correlation_id="corr-1",
+                )
+            )
+        ]
+
+        self.assertEqual(["error"], [event.type for event in events])
+        self.assertEqual("agent_api_key_missing", events[0].error_code)
+
     async def test_runtime_replays_recent_history_and_persists_exchange(self) -> None:
         orchestrator = _StubOrchestrator(
             RunResponse(
@@ -145,7 +236,7 @@ class AgentRuntimeTests(unittest.IsolatedAsyncioTestCase):
             run_id="run-1",
         )
         runtime = AgentRuntime(
-            Settings(),
+            _configured_settings(),
             orchestrator=orchestrator,
             instruction_loader=_StubInstructionLoader("Test instructions"),
             conversations=conversations,
@@ -186,7 +277,7 @@ class AgentRuntimeTests(unittest.IsolatedAsyncioTestCase):
             run_id="run-a",
         )
         runtime = AgentRuntime(
-            Settings(),
+            _configured_settings(),
             orchestrator=_StubOrchestrator(
                 RunResponse(
                     run_id="run-b",
@@ -267,7 +358,7 @@ class AgentRuntimeTests(unittest.IsolatedAsyncioTestCase):
         ]
         conversations = InMemoryAgentConversationStore()
         runtime = AgentRuntime(
-            Settings(),
+            _configured_settings(),
             orchestrator=orchestrator,
             instruction_loader=_StubInstructionLoader("Test instructions"),
             conversations=conversations,
@@ -333,7 +424,7 @@ class AgentRuntimeTests(unittest.IsolatedAsyncioTestCase):
         ]
         conversations = InMemoryAgentConversationStore()
         runtime = AgentRuntime(
-            Settings(),
+            _configured_settings(),
             orchestrator=orchestrator,
             instruction_loader=_StubInstructionLoader("Test instructions"),
             conversations=conversations,

@@ -8,6 +8,8 @@ import {
 } from "$lib/ipc/clients/agentApiClient";
 import { addToast } from "$lib/shared/state/toastStore";
 
+const STORAGE_KEY = "sushi.agent-chat.v1";
+
 export interface ChatMessage {
     id: string;
     role: "user" | "assistant";
@@ -24,9 +26,66 @@ export interface ChatMessage {
     };
 }
 
-export const chatHistory = writable<ChatMessage[]>([]);
+type PersistedAgentChatState = {
+    sessionId: string;
+    chatHistory: ChatMessage[];
+};
+
+function newId(prefix: string): string {
+    if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+        return crypto.randomUUID();
+    }
+
+    return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function loadPersistedState(): PersistedAgentChatState | null {
+    if (typeof window === "undefined") return null;
+
+    try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as Partial<PersistedAgentChatState>;
+        if (
+            !parsed ||
+            typeof parsed.sessionId !== "string" ||
+            !Array.isArray(parsed.chatHistory)
+        ) {
+            return null;
+        }
+        return {
+            sessionId: parsed.sessionId,
+            chatHistory: parsed.chatHistory as ChatMessage[],
+        };
+    } catch {
+        return null;
+    }
+}
+
+function persistState(): void {
+    if (typeof window === "undefined") return;
+
+    const payload: PersistedAgentChatState = {
+        sessionId: get(currentSessionId),
+        chatHistory: get(chatHistory),
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+}
+
+const persistedState = loadPersistedState();
+
+export const chatHistory = writable<ChatMessage[]>(
+    persistedState?.chatHistory ?? [],
+);
 export const isAgentLoading = writable(false);
-export const currentSessionId = writable<string>(crypto.randomUUID());
+export const currentSessionId = writable<string>(
+    persistedState?.sessionId ?? newId("session"),
+);
+
+if (typeof window !== "undefined") {
+    chatHistory.subscribe(() => persistState());
+    currentSessionId.subscribe(() => persistState());
+}
 
 function updateMessage(
     messageId: string,
@@ -65,9 +124,9 @@ export async function sendAgentMessage(userMessage: string): Promise<void> {
     if (!trimmed || get(isAgentLoading)) return;
 
     const sessionId = get(currentSessionId);
-    const correlationId = crypto.randomUUID();
-    const userMessageId = crypto.randomUUID();
-    const assistantMessageId = crypto.randomUUID();
+    const correlationId = newId("correlation");
+    const userMessageId = newId("message");
+    const assistantMessageId = newId("message");
     let sawTerminalEvent = false;
 
     chatHistory.update((history) => [
@@ -185,5 +244,5 @@ export async function sendAgentMessage(userMessage: string): Promise<void> {
 
 export function clearChat(): void {
     chatHistory.set([]);
-    currentSessionId.set(crypto.randomUUID());
+    currentSessionId.set(newId("session"));
 }
