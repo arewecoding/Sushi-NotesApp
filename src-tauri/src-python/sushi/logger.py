@@ -35,10 +35,9 @@ class _DefaultLogSourceFilter(logging.Filter):
     Inject a default ``log_source`` attribute into any LogRecord that
     doesn't already have one.
 
-    This is needed because the RAG sub-modules use standard
+    This is needed because some legacy or third-party sub-modules use standard
     ``logging.getLogger(__name__)`` without setting ``log_source``,
-    but the Sushi formatter expects it.  Without this filter, every
-    RAG log call causes ``KeyError: 'log_source'`` inside the formatter.
+    but the Sushi formatter expects it.
     """
 
     def __init__(self, default: str = "RAG_ENGINE"):
@@ -107,9 +106,9 @@ class SushiLogger:
         # By default, RAG module loggers propagate to the root logger, which
         # may have its own handler that ALSO lacks the filter.  Redirect them
         # explicitly to the sushi logger so they always go through our filter.
-        rag_logger = logging.getLogger("sushi.rag")
-        rag_logger.setLevel(logging.DEBUG)
-        rag_logger.propagate = True  # goes up to "sushi" logger above
+        knowledge_logger = logging.getLogger("sushi.knowledge")
+        knowledge_logger.setLevel(logging.DEBUG)
+        knowledge_logger.propagate = True
 
     def log(self, source: LogSource, level: LogLevel, message: str, meta: dict = None):
         """The main entry point for logging."""

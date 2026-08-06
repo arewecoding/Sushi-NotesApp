@@ -62,3 +62,10 @@ sample_notes/
 .sushi/
 
 Canvas/canvas-engine/pkg/
+
+# Local agent/session artifacts
+/ideas/
+/tmp/
+/tmp_replica/
+svelte-check-output*.txt
+svelte_check_output*.txt

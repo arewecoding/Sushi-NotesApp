@@ -3,7 +3,7 @@
 import sys
 from multiprocessing import freeze_support
 
-from sushi import main
+from sushi.bootstrap import main
 
 # - If you don't use `multiprocessing`, you can remove this line.
 # - If you do use `multiprocessing` but without this line,

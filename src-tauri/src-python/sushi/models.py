@@ -5,7 +5,7 @@ All Pydantic models for PyTauri IPC communication.
 Includes request/response DTOs and event payloads.
 """
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 from typing import Dict, Any, Optional, List
 
@@ -282,24 +282,61 @@ class StartupProgressPayload(PyTauriModel):
 
 
 class RagQueryRequest(PyTauriModel):
-    """Ask the RAG pipeline a natural-language question over the notes vault."""
+    """Ask grounded chat a question over the vault or a single note."""
 
     query: str
+    session_id: str = "default_session"
+    scope: str = "vault"
+    note_id: Optional[str] = None
+    correlation_id: Optional[str] = None
 
 
-class RagQueryResponse(PyTauriModel):
-    """Full result from a RAG pipeline run."""
+class RagCitation(PyTauriModel):
+    index: int
+    note_id: str
+    block_id: str
+    note_title: str
+    excerpt: str
+    relevance_score: float
 
-    answer: str
-    strategy: str  # 'direct_recall' | 'contextual_traversal' | 'disabled' | 'error'
-    query_original: str
-    query_optimized: str
+
+class RagRetrievalStats(PyTauriModel):
     blocks_retrieved: int
     blocks_reranked: int
     blocks_in_context: int
     context_truncated: bool
-    latency: Dict[str, float]
-    rag_enabled: bool
+
+
+class RagUsage(PyTauriModel):
+    prompt_tokens: Optional[int] = None
+    completion_tokens: Optional[int] = None
+    total_tokens: Optional[int] = None
+
+
+class RagError(PyTauriModel):
+    code: str
+    message: str
+    retryable: bool
+
+
+class RagQueryResponse(PyTauriModel):
+    """Typed grounded-chat success/error result."""
+
+    status: str  # 'ok' | 'error'
+    run_id: str
+    session_id: str
+    correlation_id: str
+    answer: Optional[str] = None
+    grounded: Optional[bool] = None
+    strategy: Optional[str] = None
+    query_original: Optional[str] = None
+    query_optimized: Optional[str] = None
+    citations: List[RagCitation] = Field(default_factory=list)
+    retrieval: Optional[RagRetrievalStats] = None
+    model: Optional[str] = None
+    usage: Optional[RagUsage] = None
+    latency: Dict[str, float] = Field(default_factory=dict)
+    error: Optional[RagError] = None
 
 
 class RagBuildIndexRequest(PyTauriModel):
@@ -312,26 +349,70 @@ class RagBuildIndexRequest(PyTauriModel):
 
 
 class RagBuildIndexResponse(PyTauriModel):
-    """Statistics returned after a full index rebuild."""
+    """Lexical index rebuild result."""
 
-    status: str  # 'ok' | 'error' | 'disabled'
+    status: str  # 'ok' | 'error'
+    state: str  # 'not_built' | 'building' | 'ready' | 'failed'
     notes_indexed: int
     blocks_indexed: int
-    graph_nodes: int
-    graph_edges: int
-    rag_enabled: bool
+    failed_notes: int
+    last_rebuilt_at: Optional[str] = None
     message: str = ""
 
 
 class RagStatusResponse(PyTauriModel):
-    """Health snapshot of the RAG index."""
+    """Lexical index status snapshot."""
 
-    rag_enabled: bool
-    faiss_vectors: int
-    tombstone_ratio: float
-    graph_nodes: int
-    graph_edges: int
+    state: str  # 'not_built' | 'building' | 'ready' | 'failed'
+    notes_indexed: int
+    blocks_indexed: int
+    failed_notes: int
+    last_rebuilt_at: Optional[str] = None
     message: str
+
+
+# ==========================================
+# Agent Chat Request / Response Models
+# ==========================================
+
+
+class AgentChatRequestModel(PyTauriModel):
+    """Ask the chat-first Sushi agent a question."""
+
+    message: str
+    session_id: str = "default_session"
+    correlation_id: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class AgentChatResponse(PyTauriModel):
+    """Typed result for a chat-first agent turn."""
+
+    status: str  # 'ok' | 'error'
+    run_id: str
+    session_id: str
+    correlation_id: str
+    assistant_name: str
+    output_text: str
+    summary: Optional[str] = None
+    model: Optional[str] = None
+    error_code: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class AgentStreamEventPayload(PyTauriModel):
+    """Streaming event payload emitted during an agent turn."""
+
+    type: str  # 'started' | 'delta' | 'completed' | 'error'
+    run_id: str
+    session_id: str
+    correlation_id: str
+    assistant_name: str
+    text_delta: str = ""
+    output_text: str = ""
+    model: Optional[str] = None
+    error_code: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
 # ==========================================
@@ -360,7 +441,10 @@ class SearchResultItem(PyTauriModel):
 class SearchResponse(PyTauriModel):
     """Search results returned to the frontend."""
 
-    results: List[SearchResultItem]
+    status: str = "ok"
+    strategy: str = "fts5"
+    message: str = ""
+    results: List[SearchResultItem] = Field(default_factory=list)
 
 
 # ==========================================

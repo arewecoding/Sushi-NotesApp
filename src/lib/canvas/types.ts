@@ -149,4 +149,3 @@ export interface PageData {
   text_objects: TextObjectData[];
   image_objects: ImageObjectData[];
 }
-
