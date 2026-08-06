@@ -46,9 +46,15 @@
         path: string | null;
         name: string;
         isRoot?: boolean;
+        browserHarness?: boolean;
     }
 
-    let { path, name, isRoot = false }: Props = $props();
+    let {
+        path,
+        name,
+        isRoot = false,
+        browserHarness = false,
+    }: Props = $props();
 
     // Stable key for this directory in the expanded-dirs store
     let dirKey = $derived(isRoot ? "__root__" : (path ?? "__root__"));
@@ -89,7 +95,7 @@
         filePath?: string;
         extension?: string;
     } | null>(null);
-    let renameInputRef: HTMLInputElement | null = null;
+    let renameInputRef = $state<HTMLInputElement | null>(null);
 
     // Drag-and-drop state (mouse-based, not HTML5 DnD)
     let dragHoverTimer: ReturnType<typeof setTimeout> | null = null;
@@ -103,6 +109,7 @@
     // When treeVersion changes, re-fetch contents for expanded/loaded nodes
     $effect(() => {
         const _v = $treeVersion; // subscribe to version changes
+        if (browserHarness) return;
         if (isLoaded && isExpanded) {
             fetchContents();
         }
@@ -548,6 +555,10 @@
 
     // Auto-load root on mount
     $effect(() => {
+        if (browserHarness) {
+            isLoaded = true;
+            return;
+        }
         if (isRoot && !isLoaded) {
             fetchContents();
         }
@@ -569,13 +580,13 @@
             onmouseleave={handleDirMouseLeave}
         >
             {#if isLoading}
-                <Loader2 size={14} class="animate-spin flex-shrink-0" />
+                <Loader2 size={11} strokeWidth={2.5} class="animate-spin flex-shrink-0" />
             {:else if isExpanded}
-                <ChevronDown size={14} class="flex-shrink-0" />
+                <ChevronDown size={11} strokeWidth={2.5} class="flex-shrink-0" />
             {:else}
-                <ChevronRight size={14} class="flex-shrink-0" />
+                <ChevronRight size={11} strokeWidth={2.5} class="flex-shrink-0" />
             {/if}
-            <Folder size={14} class="flex-shrink-0 text-yellow-500/70" />
+            <Folder size={13} class="flex-shrink-0" style="color: #52525b;" />
             {#if renamingItem?.type === "dir" && renamingItem?.id === path}
                 <input
                     bind:this={renameInputRef}
@@ -592,6 +603,7 @@
     {:else}
         <!-- Root drop target (invisible) -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <!-- svelte-ignore a11y_mouse_events_have_key_events -->
         <div
             class:drag-over-root={isDropTarget}
             onmouseenter={handleDirMouseEnter}
@@ -620,7 +632,30 @@
                   }
                 : undefined}
         >
-            {#if isLoading && isRoot && !isLoaded}
+            {#if browserHarness && isRoot}
+                <button class="dir-row" type="button">
+                    <ChevronDown size={11} strokeWidth={2.5} class="flex-shrink-0" />
+                    <Folder size={13} class="flex-shrink-0" style="color: #52525b;" />
+                    <span class="truncate">Work</span>
+                </button>
+                <button class="note-row note-active" type="button">
+                    <FileText size={13} class="flex-shrink-0" style="color: #818cf8;" />
+                    <span class="truncate">Sprint Planning</span>
+                </button>
+                <button class="note-row" type="button">
+                    <PenLine size={13} class="flex-shrink-0 text-orange-500/80" />
+                    <span class="truncate">UI Sketches</span>
+                </button>
+                <button class="dir-row" type="button">
+                    <ChevronRight size={11} strokeWidth={2.5} class="flex-shrink-0" />
+                    <Folder size={13} class="flex-shrink-0" style="color: #52525b;" />
+                    <span class="truncate">College</span>
+                </button>
+                <button class="note-row" type="button">
+                    <FileText size={13} class="flex-shrink-0" style="color: #818cf8;" />
+                    <span class="truncate">README</span>
+                </button>
+            {:else if isLoading && isRoot && !isLoaded}
                 <div
                     class="flex items-center justify-center py-4 text-neutral-500"
                 >
@@ -652,7 +687,7 @@
                                 note.noteTitle,
                             )}
                     >
-                        <FileText size={14} class="flex-shrink-0" />
+                        <FileText size={13} class="flex-shrink-0" style="color: #818cf8;" />
                         {#if renamingItem?.type === "note" && renamingItem?.id === note.noteId}
                             <input
                                 bind:this={renameInputRef}
@@ -676,11 +711,11 @@
                         oncontextmenu={(e) => handleCanvasContextMenu(e, cf)}
                     >
                         {#if cf.fileType === "jcanvas"}
-                            <PenLine size={14} class="flex-shrink-0 text-orange-500/70" />
+                            <PenLine size={13} class="flex-shrink-0 text-orange-500/80" />
                         {:else if cf.fileType === "pdf"}
-                            <FileType size={14} class="flex-shrink-0 text-red-500/70" />
+                            <FileType size={13} class="flex-shrink-0 text-red-400/80" />
                         {:else}
-                            <BookOpen size={14} class="flex-shrink-0 text-indigo-500/70" />
+                            <BookOpen size={13} class="flex-shrink-0 text-emerald-400/80" />
                         {/if}
                         {#if renamingItem?.type === "canvas" && renamingItem?.id === cf.fileId}
                             <input
@@ -699,7 +734,7 @@
 
                 <!-- Empty state -->
                 {#if isLoaded && subdirs.length === 0 && notes.length === 0 && canvasFiles.length === 0}
-                    <div class="text-xs text-neutral-600 px-2 py-1 italic">
+                    <div class="text-xs px-2 py-1 italic" style="color: var(--sushi-muted);">
                         Empty folder
                     </div>
                 {/if}
@@ -738,30 +773,32 @@
         width: 100%;
         display: flex;
         align-items: center;
-        gap: 4px;
-        font-size: 0.875rem;
-        color: #a3a3a3;
-        padding: 4px 8px;
-        border-radius: 4px;
+        gap: 5px;
+        height: 27px;
+        font-size: 12.5px;
+        line-height: 1;
+        color: #71717a;
+        padding: 0 8px;
+        border-radius: 5px;
         cursor: pointer;
         text-align: left;
         border: 1px solid transparent;
         background: none;
-        transition: all 0.1s ease;
+        transition: background 100ms ease, color 100ms ease, border-color 100ms ease;
     }
 
     .dir-row:hover {
-        background: #262626;
-        color: #e5e5e5;
+        background: rgba(255, 255, 255, 0.04);
+        color: #a1a1aa;
     }
 
     .dir-row.dir-selected {
-        background: #262626;
-        color: #e5e5e5;
+        background: rgba(255, 255, 255, 0.06);
+        color: #d4d4d8;
     }
 
     .dir-row.drag-over {
-        border-color: #f97316;
+        border-color: rgba(249, 115, 22, 0.55);
         background: rgba(249, 115, 22, 0.08);
     }
 
@@ -771,40 +808,56 @@
     }
 
     .note-row {
+        position: relative;
         width: 100%;
         display: flex;
         align-items: center;
-        gap: 8px;
-        font-size: 0.875rem;
-        color: #a3a3a3;
-        padding: 4px 8px;
-        border-radius: 4px;
+        gap: 6px;
+        height: 27px;
+        font-size: 12.5px;
+        line-height: 1;
+        color: #71717a;
+        padding: 0 8px 0 24px;
+        border-radius: 5px;
         cursor: pointer;
         text-align: left;
         border: none;
         background: none;
-        transition: all 0.1s ease;
+        transition: background 100ms ease, color 100ms ease;
     }
 
     .note-row:hover {
-        background: #262626;
-        color: #e5e5e5;
+        background: rgba(255, 255, 255, 0.04);
+        color: #a1a1aa;
     }
 
     .note-row.note-active {
-        background: #262626;
-        color: #f5f5f5;
+        background: rgba(255, 255, 255, 0.07);
+        color: #d4d4d8;
+        font-weight: 500;
+    }
+
+    .note-row.note-active::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 6px;
+        bottom: 6px;
+        width: 2px;
+        border-radius: 0 2px 2px 0;
+        background: var(--sushi-accent);
     }
 
     .rename-input {
         flex: 1;
         min-width: 0;
-        background: #1a1a1a;
-        border: 1px solid #f97316;
+        background: #151517;
+        border: 1px solid var(--sushi-accent);
         border-radius: 3px;
         padding: 1px 4px;
-        font-size: 0.875rem;
-        color: #f5f5f5;
+        font-size: 12.5px;
+        line-height: 1;
+        color: #f4f4f5;
         outline: none;
     }
 
@@ -813,6 +866,7 @@
     }
 
     :global(.pl-4) {
-        padding-left: 1rem;
+        padding-left: 12px;
     }
+
 </style>

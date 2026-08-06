@@ -15,80 +15,108 @@
     LayoutGrid,
   } from "lucide-svelte";
   import { activeMainTab, isLeftPanelOpen } from "$lib/app/state/layoutStore";
-  import { activeNoteId, activeNoteContent } from "$lib/features/notes/notesStore";
   import { openSettings } from "$lib/features/settings/settingsStore";
 
-  function goHome() {
-    $activeNoteId = null;
-    $activeNoteContent = null;
+  function toggleExplorer() {
+    $isLeftPanelOpen = !$isLeftPanelOpen;
   }
 </script>
 
 <div
-  class="h-screen w-16 bg-neutral-900 border-r border-neutral-800 flex flex-col items-center py-4 gap-6"
+  class="h-screen w-12 border-r flex flex-col items-center py-2.5"
+  style="background: var(--sushi-panel); border-color: var(--sushi-border);"
 >
   <!-- Logo / Home Button -->
   <div class="mb-4">
     <button
-      class="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-neutral-800 transition-all duration-200 group cursor-pointer"
-      onclick={goHome}
-      title="Home"
+      class="w-[38px] h-[38px] rounded-[10px] flex items-center justify-center transition-colors duration-150 group cursor-pointer border-0"
+      style="background: rgba(249, 115, 22, 0.12);"
+      onclick={toggleExplorer}
+      title="Toggle sidebar"
     >
       <img
         src="/logo2.png"
         alt="Sushi"
-        class="w-7 h-7 object-contain group-hover:scale-110 transition-transform duration-200"
+        class="w-7 h-7 object-contain group-hover:scale-105 transition-transform duration-150"
       />
     </button>
   </div>
 
   <!-- Nav Items -->
-  <div class="flex flex-col gap-2">
+  <div class="flex flex-col gap-0.5 flex-1 items-center">
     <button
-      class="p-2 {$activeMainTab === 'notes' ? 'text-neutral-100 bg-neutral-800' : 'text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800'} rounded-md transition-colors cursor-pointer"
+      class="nav-btn {$activeMainTab === 'notes' ? 'active' : ''}"
       title="Notes"
       onclick={() => { $activeMainTab = 'notes'; if (!$isLeftPanelOpen) $isLeftPanelOpen = true; }}
     >
-      <FileText size={20} />
+      {#if $activeMainTab === 'notes'}<span class="active-bar"></span>{/if}
+      <FileText size={15} />
     </button>
     
     <button
-      class="p-2 {$activeMainTab === 'canvas' ? 'text-neutral-100 bg-neutral-800' : 'text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800'} rounded-md transition-colors cursor-pointer"
+      class="nav-btn {$activeMainTab === 'canvas' ? 'active' : ''}"
       title="Canvas"
       onclick={() => ($activeMainTab = 'canvas')}
     >
-      <Pencil size={20} />
+      {#if $activeMainTab === 'canvas'}<span class="active-bar"></span>{/if}
+      <Pencil size={15} />
+    </button>
+
+    <button class="nav-btn" title="Daily Board">
+      <LayoutGrid size={15} />
+    </button>
+
+    <button class="nav-btn" title="Calendar">
+      <Calendar size={15} />
+    </button>
+
+    <button class="nav-btn" title="Graph View">
+      <Network size={15} />
     </button>
   </div>
 
   <button
-    class="p-2 text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800 rounded-md transition-colors"
-    title="Daily Board"
-  >
-    <LayoutGrid size={20} />
-  </button>
-
-  <button
-    class="p-2 text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800 rounded-md transition-colors"
-    title="Calendar"
-  >
-    <Calendar size={20} />
-  </button>
-
-  <button
-    class="p-2 text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800 rounded-md transition-colors"
-    title="Graph View"
-  >
-    <Network size={20} />
-  </button>
-
-  <div class="flex-grow"></div>
-
-  <button
-    class="p-2 text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800 rounded-md transition-colors"
+    class="nav-btn"
     title="Settings"
     onclick={openSettings}
   >
-    <Settings size={20} />
+    <Settings size={15} />
   </button>
 </div>
+
+<style>
+  .nav-btn {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--sushi-muted);
+    background: transparent;
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
+  }
+
+  .nav-btn:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: #71717a;
+  }
+
+  .nav-btn.active {
+    color: var(--sushi-accent);
+    background: var(--sushi-accent-soft);
+  }
+
+  .active-bar {
+    position: absolute;
+    left: 0;
+    top: 9px;
+    bottom: 9px;
+    width: 2px;
+    border-radius: 0 2px 2px 0;
+    background: var(--sushi-accent);
+  }
+</style>

@@ -484,14 +484,14 @@
     .canvas-block-wrapper {
         position: relative;
         width: 100%;
-        margin: 0.5rem 0;
+        margin: 0;
         /* Removed flex-direction to prevent the toolbar from pushing the container down */
     }
 
     .canvas-block-toolbar {
         width: 100%;
-        border-bottom: 1px solid #2a2a2a;
-        background: #111;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        background: rgba(255, 255, 255, 0.025);
         transition: opacity 0.15s ease;
         z-index: 50;
     }
@@ -499,15 +499,15 @@
     .canvas-block-container {
         width: 100%;
         outline: none;
-        border: 1px solid #2a2a2a;
-        border-radius: 6px;
+        border: none;
+        border-radius: 0;
         overflow: hidden;
-        background: #111;
+        background: #101012;
         transition: border-color 0.15s ease;
     }
 
     .canvas-block-container:focus-within {
-        border-color: #444;
+        border-color: rgba(255, 255, 255, 0.12);
     }
 
     .canvas-active-shell {
@@ -529,12 +529,12 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #111;
+        background: #101012;
         transition: background 0.15s ease;
     }
 
     .canvas-thumbnail:hover {
-        background: #1a1a1a;
+        background: #141417;
     }
 
     .thumb-img {
@@ -549,10 +549,10 @@
         flex-direction: column;
         align-items: center;
         gap: 8px;
-        color: #404040;
-        font-size: 0.85rem;
+        color: #71717a;
+        font-size: 12px;
         padding: 2.5rem;
-        font-family: 'Inter', system-ui, sans-serif;
+        font-family: var(--sushi-font-mono);
         user-select: none;
     }
 
@@ -561,8 +561,8 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        color: #404040;
-        font-size: 0.85rem;
-        font-family: 'Inter', system-ui, sans-serif;
+        color: #71717a;
+        font-size: 12px;
+        font-family: var(--sushi-font-mono);
     }
 </style>

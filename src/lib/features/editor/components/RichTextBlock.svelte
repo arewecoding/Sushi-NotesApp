@@ -761,9 +761,11 @@
     .rich-text-block {
         outline: none;
         min-height: 1.5em;
-        color: #d4d4d4;
+        color: #a1a1aa;
         caret-color: #f97316;
-        line-height: 1.7;
+        font-family: var(--sushi-font-mono);
+        font-size: 13.5px;
+        line-height: 1.75;
         white-space: pre-wrap;
         word-break: break-word;
     }
@@ -772,9 +774,9 @@
     :global(.rich-text-block .md-line) {
         display: block;
         min-height: 1.6em;
-        line-height: 1.7;
+        line-height: 1.75;
         padding: 1px 0;
-        margin-bottom: 2px;
+        margin-bottom: 1px;
         white-space: pre-wrap;
         word-break: break-word;
     }
@@ -798,25 +800,25 @@
     }
 
     :global(.rich-text-block h1, .rich-text-block .md-h1) {
-        font-size: 1.85em;
+        font-size: 1.45em;
         font-weight: 700;
         margin: 0;
-        line-height: 1.3;
-        color: #f0f0f0;
+        line-height: 1.35;
+        color: #e4e4e7;
     }
     :global(.rich-text-block h2, .rich-text-block .md-h2) {
-        font-size: 1.4em;
-        font-weight: 600;
-        margin: 0;
-        line-height: 1.35;
-        color: #ebebeb;
-    }
-    :global(.rich-text-block h3, .rich-text-block .md-h3) {
-        font-size: 1.15em;
+        font-size: 1.2em;
         font-weight: 600;
         margin: 0;
         line-height: 1.4;
-        color: #e5e5e5;
+        color: #d4d4d8;
+    }
+    :global(.rich-text-block h3, .rich-text-block .md-h3) {
+        font-size: 1.05em;
+        font-weight: 600;
+        margin: 0;
+        line-height: 1.45;
+        color: #d4d4d8;
     }
     :global(
             .rich-text-block h4,
@@ -828,22 +830,16 @@
         ) {
         font-weight: 600;
         margin: 0;
-        color: #e0e0e0;
+        color: #d4d4d8;
     }
 
     :global(.rich-text-block strong) {
-        color: #fbbf24;
+        color: #e4e4e7;
         font-weight: 700;
-        background: rgba(251, 191, 36, 0.08);
-        padding: 0 2px;
-        border-radius: 2px;
     }
     :global(.rich-text-block em) {
-        color: #a78bfa;
+        color: #c4c4cc;
         font-style: italic;
-        background: rgba(167, 139, 250, 0.06);
-        padding: 0 2px;
-        border-radius: 2px;
     }
     :global(.rich-text-block del) {
         color: #737373;
@@ -851,25 +847,25 @@
     }
 
     :global(.rich-text-block code) {
-        background: rgba(255, 255, 255, 0.07);
-        color: #e06c75;
-        padding: 0px 5px;
+        background: rgba(255, 255, 255, 0.045);
+        color: #e4e4e7;
+        padding: 1px 4px;
         border-radius: 4px;
-        font-family: "Fira Code", monospace;
-        font-size: 0.875em;
+        font-family: inherit;
+        font-size: 0.92em;
     }
     :global(.rich-text-block pre) {
-        background: #1e1e2e;
+        background: #121214;
         border-radius: 8px;
         padding: 12px 16px;
         overflow-x: auto;
         margin: 4px 0;
-        border: 1px solid #2e2e3e;
+        border: 1px solid rgba(255, 255, 255, 0.07);
     }
     :global(.rich-text-block pre code) {
         background: none;
         padding: 0;
-        color: #cdd6f4;
+        color: #d4d4d8;
     }
 
     /* ── Fenced code blocks (``` ... ```) rendered in text blocks ─── */
@@ -878,21 +874,21 @@
         margin: 6px 0;
         border-radius: 8px;
         overflow: hidden;
-        border: 1px solid #262626;
-        background: #171717;
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        background: #121214;
     }
     :global(.rich-text-block .md-code-fence pre) {
         margin: 0;
         border: none;
         border-radius: 0;
-        background: #171717;
+        background: #121214;
         padding: 12px 16px;
     }
     :global(.rich-text-block .md-code-fence code) {
         background: none;
         padding: 0;
-        color: #cdd6f4;
-        font-family: "Fira Code", "Cascadia Code", monospace;
+        color: #d4d4d8;
+        font-family: var(--sushi-font-mono);
         font-size: 13px;
         line-height: 1.6;
     }
@@ -902,7 +898,7 @@
         top: 4px;
         right: 8px;
         font-size: 10px;
-        color: #525252;
+        color: #71717a;
         font-family: inherit;
         text-transform: lowercase;
         letter-spacing: 0.5px;
@@ -912,9 +908,9 @@
     :global(.rich-text-block .md-table-wrapper) {
         margin: 8px 0;
         overflow-x: auto;
-        border: 1px solid #262626;
+        border: 1px solid rgba(255, 255, 255, 0.07);
         border-radius: 8px;
-        background: #171717;
+        background: #121214;
     }
     :global(.rich-text-block .md-table-wrapper table) {
         width: 100%;
@@ -924,11 +920,11 @@
     :global(.rich-text-block .md-table-wrapper th),
     :global(.rich-text-block .md-table-wrapper td) {
         padding: 8px 12px;
-        border: 1px solid #262626;
+        border: 1px solid rgba(255, 255, 255, 0.06);
         text-align: left;
     }
     :global(.rich-text-block .md-table-wrapper th) {
-        background: rgba(255, 255, 255, 0.05);
+        background: rgba(255, 255, 255, 0.035);
         font-weight: 600;
     }
     :global(.rich-text-block .md-table-wrapper tr:nth-child(even)) {
@@ -937,11 +933,11 @@
 
     :global(.rich-text-block .md-bq) {
         display: block;
-        border-left: 3px solid #f97316;
+        border-left: 2px solid rgba(249, 115, 22, 0.75);
         padding: 2px 10px;
-        color: #a0a0a0;
+        color: #b2b2bb;
         font-style: italic;
-        background: rgba(249, 115, 22, 0.05);
+        background: rgba(249, 115, 22, 0.035);
         border-radius: 0 4px 4px 0;
     }
 
@@ -962,13 +958,13 @@
 
     :global(.rich-text-block .md-hr) {
         border: none;
-        border-top: 1px solid #333;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
         margin: 4px 0;
     }
 
     :global(.rich-text-block p) {
         margin: 0;
-        line-height: 1.7;
+        line-height: 1.75;
     }
     :global(.rich-text-block ul, .rich-text-block ol) {
         padding-left: 1.5em;
@@ -978,18 +974,18 @@
         margin: 0;
     }
     :global(.rich-text-block blockquote) {
-        border-left: 3px solid #f97316;
+        border-left: 2px solid rgba(249, 115, 22, 0.75);
         margin: 0;
         padding: 4px 12px;
-        color: #a0a0a0;
+        color: #b2b2bb;
         font-style: italic;
-        background: rgba(249, 115, 22, 0.05);
+        background: rgba(249, 115, 22, 0.035);
         border-radius: 0 4px 4px 0;
     }
 
     :global(.rich-text-block .note-link) {
-        border-radius: 3px;
-        padding: 0 2px;
+        border-radius: 4px;
+        padding: 0 3px;
         cursor: pointer;
         user-select: none;
         font-weight: 500;
@@ -999,34 +995,34 @@
     }
     :global(.rich-text-block .note-link--note) {
         color: #f97316;
-        border-bottom: 1px solid rgba(249, 115, 22, 0.4);
+        border-bottom: 1px solid rgba(249, 115, 22, 0.35);
     }
     :global(.rich-text-block .note-link--note:hover) {
         background: rgba(249, 115, 22, 0.12);
         color: #fb923c;
     }
     :global(.rich-text-block .note-link--block) {
-        color: #f59e0b;
-        border-bottom: 1px dashed rgba(245, 158, 11, 0.5);
+        color: #fb923c;
+        border-bottom: 1px dashed rgba(249, 115, 22, 0.38);
     }
     :global(.rich-text-block .note-link--block:hover) {
-        background: rgba(245, 158, 11, 0.12);
-        color: #fbbf24;
+        background: rgba(249, 115, 22, 0.1);
+        color: #fdba74;
     }
     :global(.rich-text-block .note-link--web) {
-        color: #38bdf8;
-        border-bottom: 1px solid rgba(56, 189, 248, 0.35);
+        color: #a1a1aa;
+        border-bottom: 1px solid rgba(161, 161, 170, 0.35);
     }
     :global(.rich-text-block .note-link--web:hover) {
-        background: rgba(56, 189, 248, 0.1);
-        color: #7dd3fc;
+        background: rgba(255, 255, 255, 0.055);
+        color: #e4e4e7;
     }
 
     :global(.rich-text-block .katex-display) {
         margin: 4px 0;
     }
     :global(.katex-error) {
-        color: #e06c75;
+        color: #f87171;
         font-style: italic;
         font-size: 0.875em;
     }

@@ -53,21 +53,21 @@
     const sushiTheme = EditorView.theme({
         "&": {
             fontSize: "13px",
-            fontFamily: "'Fira Code', 'Cascadia Code', 'JetBrains Mono', monospace",
-            background: "#171717",        // neutral-900
-            color: "#d4d4d4",
+            fontFamily: "var(--sushi-font-mono)",
+            background: "#121214",
+            color: "#d4d4d8",
         },
         "&.cm-focused": {
             outline: "none",
         },
         ".cm-gutters": {
-            background: "#171717",
-            borderRight: "1px solid #262626",  // neutral-800
-            color: "#525252",                  // neutral-600
+            background: "#101012",
+            borderRight: "1px solid rgba(255, 255, 255, 0.06)",
+            color: "#52525b",
         },
         ".cm-activeLineGutter": {
             background: "rgba(249, 115, 22, 0.06)",
-            color: "#737373",                  // neutral-500
+            color: "#71717a",
         },
         ".cm-activeLine": {
             background: "rgba(255, 255, 255, 0.02)",
@@ -96,8 +96,8 @@
             background: "rgba(249, 115, 22, 0.2)",
         },
         ".cm-tooltip": {
-            background: "#1e1e1e",
-            border: "1px solid #333",
+            background: "#18181b",
+            border: "1px solid rgba(255, 255, 255, 0.1)",
         },
     }, { dark: true });
 
@@ -458,10 +458,10 @@
 
 <style>
     .code-block-wrapper {
-        border: 1px solid #262626;         /* neutral-800 */
-        border-radius: 8px;
+        border: none;
+        border-radius: 0;
         overflow: visible;                 /* Allow dropdown to overflow */
-        background: #171717;              /* neutral-900 */
+        background: transparent;
         position: relative;
         z-index: 1;
     }
@@ -475,17 +475,17 @@
         display: flex;
         align-items: center;
         gap: 4px;
-        padding: 4px 8px;
-        background: #141414;
-        border-bottom: 1px solid #262626;  /* neutral-800 */
+        padding: 5px 8px;
+        background: rgba(255, 255, 255, 0.025);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
         min-height: 30px;
-        border-radius: 8px 8px 0 0;
+        border-radius: 0;
     }
 
     .collapse-btn {
         background: none;
         border: none;
-        color: #525252;                    /* neutral-600 */
+        color: #71717a;
         cursor: pointer;
         padding: 0 4px;
         font-size: 14px;
@@ -495,7 +495,7 @@
         align-items: center;
     }
     .collapse-btn:hover {
-        color: #a3a3a3;                    /* neutral-400 */
+        color: #d4d4d8;
     }
     .chevron {
         display: inline-block;
@@ -511,9 +511,9 @@
     }
 
     .collapsed-preview {
-        font-family: "Fira Code", "Cascadia Code", monospace;
+        font-family: var(--sushi-font-mono);
         font-size: 11px;
-        color: #525252;                    /* neutral-600 */
+        color: #71717a;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -528,25 +528,25 @@
     .lang-label {
         background: none;
         border: none;
-        color: #737373;                    /* neutral-500 */
+        color: #a1a1aa;
         font-size: 11px;
         font-family: inherit;
         cursor: pointer;
         padding: 2px 8px;
-        border-radius: 4px;
+        border-radius: 5px;
         transition: background 0.15s, color 0.15s;
     }
     .lang-label:hover {
-        background: #262626;              /* neutral-800 */
-        color: #d4d4d4;
+        background: rgba(255, 255, 255, 0.055);
+        color: #e4e4e7;
     }
     .lang-dropdown {
         position: absolute;
         top: 100%;
         left: 0;
         margin-top: 4px;
-        background: #1c1c1c;
-        border: 1px solid #333;
+        background: #18181b;
+        border: 1px solid rgba(255, 255, 255, 0.1);
         border-radius: 6px;
         padding: 4px 0;
         z-index: 200;
@@ -559,15 +559,15 @@
         text-align: left;
         background: none;
         border: none;
-        color: #a3a3a3;                   /* neutral-400 */
+        color: #a1a1aa;
         font-size: 12px;
         padding: 5px 14px;
         cursor: pointer;
         transition: background 0.1s, color 0.1s;
     }
     .lang-option:hover {
-        background: #262626;
-        color: #f5f5f5;
+        background: rgba(255, 255, 255, 0.055);
+        color: #f4f4f5;
     }
     .lang-option.lang-active {
         color: #f97316;                    /* orange-500 */
@@ -580,7 +580,7 @@
     .copy-btn {
         background: none;
         border: none;
-        color: #525252;                    /* neutral-600 */
+        color: #71717a;
         cursor: pointer;
         padding: 3px 6px;
         border-radius: 4px;
@@ -589,8 +589,8 @@
         transition: background 0.15s, color 0.15s;
     }
     .copy-btn:hover {
-        background: #262626;
-        color: #d4d4d4;
+        background: rgba(255, 255, 255, 0.055);
+        color: #e4e4e7;
     }
     .copy-check {
         color: #22c55e;                    /* green-500 */
@@ -603,7 +603,7 @@
         max-height: 400px;
         overflow-y: auto;
         overscroll-behavior: contain;
-        border-radius: 0 0 8px 8px;
+        border-radius: 0;
     }
 
     /* ── Dark scrollbar styling ──────────────────────────────── */
@@ -611,22 +611,22 @@
         width: 8px;
     }
     .code-editor-container::-webkit-scrollbar-track {
-        background: #141414;
+        background: #101012;
     }
     .code-editor-container::-webkit-scrollbar-thumb {
-        background: #333;
+        background: #3f3f46;
         border-radius: 4px;
     }
     .code-editor-container::-webkit-scrollbar-thumb:hover {
-        background: #444;
+        background: #52525b;
     }
 
     /* CodeMirror global overrides */
     :global(.code-editor-container .cm-editor) {
-        background: #171717;              /* neutral-900 */
+        background: #121214;
     }
     :global(.code-editor-container .cm-scroller) {
-        font-family: "Fira Code", "Cascadia Code", "JetBrains Mono", monospace;
+        font-family: var(--sushi-font-mono);
         font-size: 13px;
         overscroll-behavior: contain;
     }
@@ -638,11 +638,11 @@
         background: transparent;
     }
     :global(.code-editor-container .cm-scroller::-webkit-scrollbar-thumb) {
-        background: #333;
+        background: #3f3f46;
         border-radius: 4px;
     }
     :global(.code-editor-container .cm-scroller::-webkit-scrollbar-thumb:hover) {
-        background: #444;
+        background: #52525b;
     }
 
     /* ── Indent guide lines ──────────────────────────────────── */

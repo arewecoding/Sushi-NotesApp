@@ -1,10 +1,5 @@
 <script lang="ts">
-    /**
-     * RightPanel.svelte
-     * =================
-     * Right sidebar with two tabs: Details (note metadata placeholder) and
-     * Ask AI (RAG ChatPanel). Resizable via drag handle.
-     */
+    /** Right sidebar with note details and the agent conversation. */
     import {
         isRightPanelOpen,
         rightPanelWidth,
@@ -12,8 +7,7 @@
         isMobileMode,
     } from "$lib/app/state/layoutStore";
     import ChatPanel from "$lib/features/chat/ChatPanel.svelte";
-    import { fade, fly } from 'svelte/transition';
-    import { MessageSquare, Info } from "lucide-svelte";
+    import { fade, fly } from "svelte/transition";
 
     let isDragging = false;
 
@@ -32,7 +26,7 @@
     function handleDrag(event: MouseEvent) {
         if (!isDragging) return;
         const newWidth = window.innerWidth - event.clientX;
-        $rightPanelWidth = Math.max(240, Math.min(520, newWidth));
+        $rightPanelWidth = Math.max(260, Math.min(520, newWidth));
     }
 </script>
 
@@ -42,92 +36,201 @@
     {#if $isMobileMode}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="fixed inset-y-0 right-0 left-16 bg-black/40 z-40" transition:fade={{duration: 200}} onclick={() => $isRightPanelOpen = false}></div>
+        <div
+            class="fixed inset-y-0 right-0 left-12 z-40 bg-black/40"
+            transition:fade={{ duration: 200 }}
+            onclick={() => ($isRightPanelOpen = false)}
+        ></div>
     {/if}
-    <div
-        class="h-screen bg-neutral-900 border-l border-neutral-800 flex flex-col {$isMobileMode ? 'fixed right-0 top-0 z-[60] shadow-2xl' : 'relative z-[60]'}"
-        style="width: {$rightPanelWidth}px; min-width: 240px;"
+
+    <aside
+        data-ui="right-panel"
+        class="right-panel h-screen border-l flex flex-col {$isMobileMode
+            ? 'fixed right-0 top-0 z-[60] shadow-2xl'
+            : 'relative z-[60]'}"
+        style="width: {$rightPanelWidth}px; min-width: 260px; background: var(--sushi-panel); border-color: var(--sushi-border);"
         transition:fly={{ x: 250, duration: 250, opacity: 1 }}
+        aria-label="Note information and agent"
     >
-        <!-- Drag Handle -->
         <button
-            class="absolute top-0 left-0 w-1 h-full cursor-col-resize hover:bg-orange-500/40 transition-colors z-50 -ml-0.5 border-0 bg-transparent p-0"
+            class="absolute top-0 left-0 z-50 -ml-0.5 h-full w-1 cursor-col-resize border-0 bg-transparent p-0 transition-colors hover:bg-orange-500/40"
             onmousedown={startDrag}
             aria-label="Resize panel"
             title="Drag to resize"
         ></button>
 
-        <!-- Tab Bar -->
-        <div
-            class="h-12 border-b border-neutral-800 flex items-stretch px-2 gap-0 flex-shrink-0"
-        >
+        <div class="panel-tabs" style="border-color: var(--sushi-border);">
             <button
-                class="flex items-center gap-1.5 px-3 text-xs font-medium transition-colors border-b-2 -mb-px
-                       {$rightPanelTab === 'details'
-                    ? 'border-orange-500 text-neutral-100'
-                    : 'border-transparent text-neutral-500 hover:text-neutral-300'}"
+                class="panel-tab"
+                class:active={$rightPanelTab === "details"}
                 onclick={() => ($rightPanelTab = "details")}
             >
-                <Info size={13} />
                 Details
             </button>
             <button
-                class="flex items-center gap-1.5 px-3 text-xs font-medium transition-colors border-b-2 -mb-px
-                       {$rightPanelTab === 'chat'
-                    ? 'border-orange-500 text-neutral-100'
-                    : 'border-transparent text-neutral-500 hover:text-neutral-300'}"
+                class="panel-tab"
+                class:active={$rightPanelTab === "chat"}
                 onclick={() => ($rightPanelTab = "chat")}
             >
-                <MessageSquare size={13} />
                 Ask AI
             </button>
         </div>
 
-        <!-- Tab Content -->
-        <div class="flex-1 overflow-hidden flex flex-col">
+        <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
             {#if $rightPanelTab === "details"}
-                <!-- Details Panel (existing placeholder content) -->
-                <div class="p-4 space-y-6 overflow-y-auto">
-                    <div>
-                        <div class="text-xs text-neutral-500 uppercase mb-2">
-                            Created
-                        </div>
-                        <div class="text-sm text-neutral-300">—</div>
-                    </div>
+                <div class="details-panel">
+                    <section class="details-section">
+                        <div class="details-label">Created</div>
+                        <div class="details-value">-</div>
+                    </section>
 
-                    <div>
-                        <div class="text-xs text-neutral-500 uppercase mb-2">
-                            Tags
-                        </div>
-                        <div class="flex flex-wrap gap-2">
+                    <section class="details-section">
+                        <div class="details-label">Tags</div>
+                        <div class="tag-list">
                             <span
-                                class="px-2 py-1 bg-neutral-800 text-neutral-400 text-xs rounded-full italic"
+                                class="empty-tag"
+                                style="background: var(--sushi-surface); border-color: var(--sushi-border);"
                             >
                                 No tags yet
                             </span>
                         </div>
-                    </div>
+                    </section>
 
-                    <div>
-                        <div class="text-xs text-neutral-500 uppercase mb-2">
-                            Backlinks
-                        </div>
-                        <div class="text-sm text-neutral-600 italic">None</div>
-                    </div>
+                    <section class="details-section">
+                        <div class="details-label">Backlinks</div>
+                        <div class="details-value muted">None</div>
+                    </section>
 
-                    <div class="pt-2 border-t border-neutral-800">
-                        <div class="text-xs text-neutral-600">
-                            💡 Tip: Use <code
-                                class="text-orange-500/80 font-mono bg-neutral-800 px-1 rounded text-[11px]"
-                                >[[Link Text|note_id]]</code
-                            > syntax to link notes together.
-                        </div>
+                    <div
+                        class="details-tip"
+                        style="border-color: var(--sushi-border);"
+                    >
+                        Tip: Use <code
+                            class="details-code"
+                            style="background: var(--sushi-surface-strong);"
+                            >[[Link Text|note_id]]</code
+                        > to link notes together.
                     </div>
                 </div>
             {:else}
-                <!-- RAG Chatbot -->
                 <ChatPanel />
             {/if}
         </div>
-    </div>
+    </aside>
 {/if}
+
+<style>
+    .right-panel {
+        font-family: var(--sushi-font-ui);
+    }
+
+    .panel-tabs {
+        height: 44px;
+        display: flex;
+        align-items: stretch;
+        gap: 2px;
+        padding: 0 14px;
+        border-bottom: 1px solid;
+        flex-shrink: 0;
+    }
+
+    .panel-tab {
+        position: relative;
+        height: 44px;
+        padding: 0 10px;
+        border: 0;
+        background: transparent;
+        color: #3a3a40;
+        font-size: 12.5px;
+        font-weight: 400;
+        cursor: pointer;
+        transition: color 150ms ease;
+    }
+
+    .panel-tab:hover {
+        color: #71717a;
+    }
+
+    .panel-tab.active {
+        color: #d4d4d8;
+        font-weight: 500;
+    }
+
+    .panel-tab.active::after {
+        content: "";
+        position: absolute;
+        right: 10px;
+        bottom: 0;
+        left: 10px;
+        height: 2px;
+        border-radius: 2px 2px 0 0;
+        background: var(--sushi-accent);
+    }
+
+    .details-panel {
+        flex: 1;
+        overflow-y: auto;
+        padding: 16px;
+    }
+
+    .details-section {
+        margin: 0 0 20px;
+    }
+
+    .details-label {
+        margin-bottom: 6px;
+        color: #3a3a40;
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 1;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+    }
+
+    .details-value {
+        color: #a1a1aa;
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 1.4;
+    }
+
+    .details-value.muted {
+        color: #52525b;
+    }
+
+    .tag-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+    }
+
+    .empty-tag {
+        display: inline-flex;
+        align-items: center;
+        min-height: 22px;
+        padding: 0 8px;
+        border: 1px solid;
+        border-radius: 11px;
+        color: #71717a;
+        font-size: 11px;
+        font-weight: 500;
+    }
+
+    .details-tip {
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid;
+        color: #3a3a40;
+        font-size: 11.5px;
+        font-weight: 400;
+        line-height: 1.6;
+    }
+
+    .details-code {
+        padding: 1px 5px;
+        border-radius: 3px;
+        color: #52525b;
+        font-family: var(--sushi-font-mono);
+        font-size: 10.5px;
+    }
+</style>

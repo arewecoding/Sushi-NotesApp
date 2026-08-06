@@ -1,18 +1,50 @@
 @import "tailwindcss";
 
 :root {
-  font-family: monospace;
-  /* TUI vibe */
-  background-color: #171717;
-  /* neutral-900 */
-  color: #f5f5f5;
-  /* neutral-100 */
+  --sushi-font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sushi-font-mono: "Atkinson Hyperlegible Mono", "Cascadia Mono",
+    "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-family: var(--sushi-font-ui);
+  background-color: #0f0f11;
+  color: #e4e4e7;
+  color-scheme: dark;
+  --sushi-bg: #0f0f11;
+  --sushi-panel: #111113;
+  --sushi-panel-soft: #151517;
+  --sushi-surface: rgba(255, 255, 255, 0.035);
+  --sushi-surface-strong: rgba(255, 255, 255, 0.07);
+  --sushi-border: rgba(255, 255, 255, 0.06);
+  --sushi-border-strong: rgba(255, 255, 255, 0.12);
+  --sushi-muted: #3a3a40;
+  --sushi-muted-2: #52525b;
+  --sushi-text: #d4d4d8;
+  --sushi-text-strong: #e4e4e7;
+  --sushi-accent: #f97316;
+  --sushi-accent-soft: rgba(249, 115, 22, 0.1);
+  --sushi-danger: #ef4444;
 }
 
-/* ── Global dark scrollbars ──────────────────────────────────── */
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--sushi-bg);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  letter-spacing: 0;
+}
+
 * {
   scrollbar-width: thin;
-  scrollbar-color: #333 transparent;
+  scrollbar-color: #2f2f35 transparent;
 }
 
 *::-webkit-scrollbar {
@@ -25,12 +57,12 @@
 }
 
 *::-webkit-scrollbar-thumb {
-  background: #333;
+  background: #2f2f35;
   border-radius: 4px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: #444;
+  background: #3f3f46;
 }
 
 *::-webkit-scrollbar-corner {

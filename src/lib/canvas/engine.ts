@@ -66,6 +66,11 @@ export class DrawingEngine {
     this.checkAndForwardWasmError();
   }
 
+  setOpacity(opacity: number): void {
+    this.engine.set_opacity(opacity);
+    this.checkAndForwardWasmError();
+  }
+
   setTool(tool: Tool): void {
     this.engine.set_tool(tool);
     this.checkAndForwardWasmError();

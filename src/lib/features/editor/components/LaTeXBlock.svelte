@@ -138,7 +138,7 @@
 <style>
     .latex-block {
         position: relative;
-        border-radius: 8px;
+        border-radius: 0;
         transition: background 0.15s;
     }
 
@@ -147,7 +147,7 @@
         padding: 16px;
         text-align: center;
         cursor: pointer;
-        border-radius: 8px;
+        border-radius: 0;
         border: 1px solid transparent;
         overflow-x: auto;
         overscroll-behavior-x: contain;
@@ -156,39 +156,39 @@
             background 0.15s;
     }
     .latex-rendered:hover {
-        border-color: #404040;
-        background: rgba(249, 115, 22, 0.04);
+        border-color: rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.025);
     }
     :global(.latex-rendered .katex-display) {
         margin: 0;
-        color: #e8e8e8;
+        color: #e4e4e7;
     }
 
     /* Edit mode */
     .latex-edit {
-        border: 1px solid #f97316;
-        border-radius: 8px;
+        border: 0;
+        border-radius: 0;
         overflow: hidden;
     }
     .latex-edit-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 4px 12px;
-        background: rgba(249, 115, 22, 0.08);
-        border-bottom: 1px solid rgba(249, 115, 22, 0.2);
+        padding: 5px 12px;
+        background: rgba(255, 255, 255, 0.025);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     }
     .latex-label {
         font-size: 11px;
         font-weight: 600;
-        color: #f97316;
-        font-family: "Fira Code", monospace;
-        letter-spacing: 0.05em;
+        color: #a1a1aa;
+        font-family: var(--sushi-font-mono);
+        letter-spacing: 0;
     }
     .latex-done-btn {
         background: none;
         border: none;
-        color: #f97316;
+        color: #a1a1aa;
         font-size: 12px;
         cursor: pointer;
         padding: 2px 8px;
@@ -196,14 +196,15 @@
         transition: background 0.15s;
     }
     .latex-done-btn:hover {
-        background: rgba(249, 115, 22, 0.15);
+        background: rgba(255, 255, 255, 0.055);
+        color: #e4e4e7;
     }
     .latex-textarea {
         width: 100%;
-        background: #1a1a1a;
-        color: #abb2bf;
-        font-family: "Fira Code", "Fira Mono", monospace;
-        font-size: 0.9em;
+        background: #101012;
+        color: #d4d4d8;
+        font-family: var(--sushi-font-mono);
+        font-size: 13px;
         padding: 10px 14px;
         outline: none;
         border: none;
@@ -215,17 +216,17 @@
     .latex-preview {
         padding: 12px 16px;
         text-align: center;
-        border-top: 1px solid rgba(249, 115, 22, 0.15);
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
         min-height: 48px;
         overflow-x: auto;
         overscroll-behavior-x: contain;
     }
     :global(.latex-preview .katex-display) {
         margin: 0;
-        color: #e8e8e8;
+        color: #e4e4e7;
     }
     .latex-placeholder {
-        color: #555;
+        color: #71717a;
         font-style: italic;
         font-size: 0.9em;
     }

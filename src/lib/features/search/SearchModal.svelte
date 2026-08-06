@@ -116,7 +116,7 @@
             onclick={(e) => e.stopPropagation()}
         >
             <div class="search-header">
-                <Search class="search-icon" size={22} />
+                <Search class="search-icon" size={20} strokeWidth={2} />
                 <input
                     bind:this={searchInput}
                     bind:value={searchQuery}
@@ -127,7 +127,7 @@
                 />
                 {#if $searchLoading}
                     <div class="search-spinner">
-                        <Loader2 size={18} class="animate-spin" />
+                        <Loader2 size={14} class="animate-spin" />
                     </div>
                 {/if}
                 <button
@@ -142,8 +142,12 @@
                         }
                     }}
                 >
-                    <X size={18} />
+                    <X size={14} strokeWidth={2.25} />
                 </button>
+            </div>
+
+            <div class="search-mode-row">
+                <span class="search-mode-chip">Lexical vault search</span>
             </div>
 
             <div class="search-content">
@@ -157,7 +161,7 @@
                                     onclick={() => handleRecentClick(query)}
                                 >
                                     <Clock
-                                        size={16}
+                                        size={13}
                                         class="result-icon result-icon-recent"
                                     />
                                     <span class="result-title">{query}</span>
@@ -199,7 +203,7 @@
                                     onmouseenter={() => ($selectedIndex = i)}
                                 >
                                     <FileText
-                                        size={16}
+                                        size={13}
                                         class="result-icon result-icon-note"
                                     />
                                     <div class="result-content">
@@ -227,7 +231,7 @@
                                         ($selectedIndex = globalIdx)}
                                 >
                                     <Zap
-                                        size={16}
+                                        size={13}
                                         class="result-icon result-icon-block"
                                     />
                                     <div class="result-content">
@@ -273,31 +277,28 @@
         display: flex;
         align-items: flex-start;
         justify-content: center;
-        padding-top: 15vh;
+        padding: 128px 16px 16px;
         background: rgba(0, 0, 0, 0.55);
-        backdrop-filter: blur(8px);
     }
 
     .search-modal {
         width: 100%;
         max-width: 640px;
-        background: rgba(24, 24, 27, 0.95);
-        border: 1px solid rgba(63, 63, 70, 0.6);
+        background: #18181b;
+        border: 1px solid #404040;
         border-radius: 16px;
-        box-shadow:
-            0 25px 60px rgba(0, 0, 0, 0.5),
-            0 0 0 1px rgba(255, 255, 255, 0.05);
+        box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5);
         overflow: hidden;
         display: flex;
         flex-direction: column;
     }
 
     .search-header {
+        height: 72px;
         display: flex;
         align-items: center;
-        padding: 16px 20px;
-        gap: 14px;
-        border-bottom: 1px solid rgba(63, 63, 70, 0.4);
+        padding: 0 20px;
+        gap: 12px;
     }
 
     :global(.search-icon) {
@@ -310,8 +311,9 @@
         background: transparent;
         border: none;
         outline: none;
-        font-size: 1.125rem;
-        color: #e4e4e7;
+        font-size: 18px;
+        line-height: 26px;
+        color: #d4d4d4;
         font-family: inherit;
     }
 
@@ -339,9 +341,12 @@
     }
 
     .search-clear-btn {
+        width: 26px;
+        height: 26px;
         display: flex;
         align-items: center;
-        padding: 4px;
+        justify-content: center;
+        padding: 0;
         color: #71717a;
         background: none;
         border: none;
@@ -352,42 +357,62 @@
 
     .search-clear-btn:hover {
         color: #d4d4d8;
+        background: rgba(255, 255, 255, 0.05);
+    }
+
+    .search-mode-row {
+        padding: 0 20px 12px;
+    }
+
+    .search-mode-chip {
+        min-height: 24px;
+        display: inline-flex;
+        align-items: center;
+        padding: 0 12px;
+        border: 1px solid #404040;
+        border-radius: 8px;
+        background: #2a1935;
+        color: #c084fc;
+        font-size: 11px;
+        font-weight: 400;
     }
 
     .search-content {
-        max-height: 55vh;
+        max-height: min(55vh, 460px);
         overflow-y: auto;
-        padding: 8px;
+        padding: 0 20px 16px;
     }
 
     .section-label {
         display: flex;
         align-items: center;
         gap: 6px;
-        padding: 8px 12px 6px;
-        font-size: 0.68rem;
-        font-weight: 600;
+        padding: 0;
+        margin: 0 0 8px;
+        font-size: 10px;
+        font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.06em;
-        color: #71717a;
+        color: #737373;
     }
 
     .results-list {
         display: flex;
         flex-direction: column;
         gap: 2px;
-        margin-bottom: 8px;
+        margin-bottom: 12px;
     }
 
     .result-item {
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 10px 12px;
+        min-height: 28px;
+        gap: 8px;
+        padding: 5px 8px;
         width: 100%;
         background: none;
         border: none;
-        border-radius: 10px;
+        border-radius: 4px;
         cursor: pointer;
         text-align: left;
         transition: background 0.12s;
@@ -396,10 +421,11 @@
 
     .result-item:hover,
     .result-item.selected {
-        background: rgba(63, 63, 70, 0.4);
+        background: #262626;
     }
 
     :global(.result-icon) {
+        width: 28px;
         flex-shrink: 0;
         color: #71717a;
     }
@@ -423,21 +449,27 @@
     }
 
     .result-title {
-        font-size: 0.9rem;
-        font-weight: 500;
-        color: #e4e4e7;
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 1.25;
+        color: #a3a3a3;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
     .result-snippet {
-        font-size: 0.78rem;
-        color: #a1a1aa;
+        font-size: 10.5px;
+        line-height: 1.3;
+        color: #71717a;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        margin-top: 2px;
+        margin-top: 1px;
+    }
+
+    .result-item.selected .result-title {
+        color: #f5f5f5;
     }
 
     .empty-state {
@@ -445,8 +477,8 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        padding: 40px 20px;
-        gap: 12px;
+        padding: 32px 20px;
+        gap: 10px;
     }
 
     :global(.empty-icon) {
@@ -455,7 +487,7 @@
 
     .empty-state p {
         color: #71717a;
-        font-size: 0.85rem;
+        font-size: 12px;
     }
 
     .empty-state kbd {
@@ -463,7 +495,7 @@
         background: rgba(63, 63, 70, 0.5);
         border: 1px solid rgba(82, 82, 91, 0.5);
         border-radius: 5px;
-        font-size: 0.75rem;
+        font-size: 11px;
         font-family: inherit;
         color: #a1a1aa;
     }
@@ -474,23 +506,23 @@
     }
 
     .empty-hint {
-        font-size: 0.78rem !important;
+        font-size: 11px !important;
     }
 
     .search-footer {
         display: flex;
-        justify-content: flex-end;
-        gap: 16px;
-        padding: 10px 16px;
-        border-top: 1px solid rgba(63, 63, 70, 0.4);
-        background: rgba(9, 9, 11, 0.4);
+        justify-content: center;
+        gap: 20px;
+        padding: 12px 20px;
+        border-top: 1px solid #404040;
+        background: transparent;
     }
 
     .footer-hint {
         display: flex;
         align-items: center;
         gap: 5px;
-        font-size: 0.68rem;
+        font-size: 10px;
         color: #52525b;
     }
 
@@ -500,7 +532,21 @@
         border: 1px solid rgba(82, 82, 91, 0.4);
         border-radius: 4px;
         font-family: inherit;
-        font-size: 0.65rem;
+        font-size: 10px;
         color: #71717a;
+    }
+
+    @media (max-width: 720px) {
+        .search-overlay {
+            padding-top: 72px;
+        }
+
+        .search-modal {
+            max-width: 100%;
+        }
+
+        .search-header {
+            height: 60px;
+        }
     }
 </style>

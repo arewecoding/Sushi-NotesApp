@@ -6,7 +6,7 @@
    * the FileTreeNode tree, right-click context menu, resizable width,
    * and mouse-based file drag-and-drop handling.
    */
-  import { Plus, FolderPlus, Search } from "lucide-svelte";
+  import { Plus, FolderPlus, Search, PanelLeftClose } from "lucide-svelte";
   import {
     leftPanelWidth,
     isLeftPanelOpen,
@@ -35,6 +35,8 @@
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
 
+  let { browserHarness = false } = $props<{ browserHarness?: boolean }>();
+
   // Right-click context menu state
   let panelContextMenu = $state<{ x: number; y: number } | null>(null);
 
@@ -59,7 +61,7 @@
 
   function handleDrag(event: MouseEvent) {
     if (isDragging) {
-      const newWidth = Math.max(200, Math.min(500, event.clientX));
+      const newWidth = Math.max(208, Math.min(420, event.clientX - 48));
       $leftPanelWidth = newWidth;
     }
     // Always call — handles both pending (threshold check) and active drag
@@ -139,6 +141,8 @@
 
   // Listen for tree-changed events from backend
   onMount(() => {
+    if (browserHarness) return;
+
     const unlisten = listen<{
       changed_path: string;
       event_type: string;
@@ -165,18 +169,20 @@
   {#if $isMobileMode}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="fixed inset-y-0 right-0 left-16 bg-black/40 z-40" onclick={() => $isLeftPanelOpen = false} transition:fade={{ duration: 200 }}></div>
+    <div class="fixed inset-y-0 right-0 left-12 bg-black/40 z-40" onclick={() => $isLeftPanelOpen = false} transition:fade={{ duration: 200 }}></div>
   {/if}
   <div
-    class="h-screen bg-neutral-900 border-r border-neutral-800 flex flex-col flex-shrink-0 {$isMobileMode ? 'fixed left-16 top-0 z-[60] shadow-2xl' : 'relative z-[60]'}"
-    style="width: {$leftPanelWidth}px"
+    data-ui="left-panel"
+    class="left-panel h-screen border-r flex flex-col flex-shrink-0 {$isMobileMode ? 'fixed left-12 top-0 z-[60] shadow-2xl' : 'relative z-[60]'}"
+    style="width: {$leftPanelWidth}px; background: var(--sushi-panel); border-color: var(--sushi-border);"
     transition:fly={{ x: -200, duration: 250, opacity: 1 }}
   >
     <!-- Drag Handle -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
-      class="absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-blue-500/50 transition-colors z-50"
+      class="absolute top-0 right-0 w-1 h-full cursor-col-resize transition-colors z-50"
+      style="background: transparent;"
       onmousedown={startDrag}
       role="separator"
       aria-orientation="vertical"
@@ -185,42 +191,63 @@
 
     <!-- Header -->
     <div
-      class="h-12 px-4 border-b border-neutral-800 flex items-center justify-between relative"
+      class="h-11 px-3 flex items-center justify-between relative"
     >
-      <span class="text-sm font-semibold text-neutral-400">EXPLORER</span>
+      <span class="text-[10.5px] font-semibold uppercase tracking-[0.08em] select-none" style="color: var(--sushi-muted);">Vault</span>
 
       <div class="flex gap-1">
         <button
-          class="p-1 text-neutral-400 hover:text-neutral-100 rounded hover:bg-neutral-800"
-          title="Search"
-          onclick={() => ($isSearchOpen = true)}
-        >
-          <Search size={16} />
-        </button>
-        <button
-          class="p-1 text-neutral-400 hover:text-neutral-100 rounded hover:bg-neutral-800"
+          class="panel-icon-btn"
           title="New Note{$selectedDirPath ? ' (in selected folder)' : ''}"
           onclick={handleNewNote}
         >
-          <Plus size={16} />
+          <Plus size={13} />
         </button>
         <button
-          class="p-1 text-neutral-400 hover:text-neutral-100 rounded hover:bg-neutral-800"
+          class="panel-icon-btn"
           title="New Folder{$selectedDirPath ? ' (in selected folder)' : ''}"
           onclick={handleNewFolder}
         >
-          <FolderPlus size={16} />
+          <FolderPlus size={13} />
+        </button>
+        <button
+          class="panel-icon-btn"
+          title="Close sidebar"
+          onclick={() => ($isLeftPanelOpen = false)}
+        >
+          <PanelLeftClose size={13} />
         </button>
       </div>
     </div>
 
+    <div class="px-2.5 pb-2">
+      <button class="search-trigger" onclick={() => ($isSearchOpen = true)}>
+        <Search size={11} />
+        <span>Search notes...</span>
+      </button>
+    </div>
+
+    <div class="mx-2.5 h-px flex-shrink-0" style="background: var(--sushi-border);"></div>
+
     <!-- File Tree -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
-      class="flex-grow overflow-y-auto p-2"
+      class="flex-grow overflow-y-auto px-2 py-1.5"
       oncontextmenu={handlePanelContextMenu}
     >
-      <FileTreeNode path={null} name="Vault" isRoot={true} />
+      <FileTreeNode
+        path={null}
+        name="Vault"
+        isRoot={true}
+        {browserHarness}
+      />
+    </div>
+
+    <div class="border-t px-2 py-1.5" style="border-color: var(--sushi-border);">
+      <button class="new-note-footer" onclick={handleNewNote}>
+        <Plus size={12} />
+        <span>New note</span>
+      </button>
     </div>
   </div>
 {/if}
@@ -261,3 +288,63 @@
     {$dragItem.name}
   </div>
 {/if}
+
+<style>
+  .left-panel {
+    font-family: var(--sushi-font-ui);
+  }
+
+  .panel-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--sushi-muted);
+    background: transparent;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .panel-icon-btn:hover {
+    background: var(--sushi-surface-strong);
+    color: #71717a;
+  }
+
+  .search-trigger,
+  .new-note-footer {
+    width: 100%;
+    border: 0;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--sushi-muted);
+    background: rgba(255, 255, 255, 0.04);
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
+
+  .search-trigger {
+    height: 28px;
+    padding: 0 9px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    font-size: 12px;
+  }
+
+  .new-note-footer {
+    height: 28px;
+    padding: 0 9px;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 450;
+  }
+
+  .search-trigger:hover,
+  .new-note-footer:hover {
+    background: var(--sushi-surface-strong);
+    color: #a1a1aa;
+  }
+</style>

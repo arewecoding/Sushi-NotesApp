@@ -22,7 +22,7 @@
         PanelRightOpen,
         PanelRightClose,
         PanelLeftOpen,
-        PanelLeftClose,
+        Check,
         Loader2,
         ChevronLeft,
         ChevronRight,
@@ -36,7 +36,10 @@
         Download,
         Rows,
         Columns,
-        PaintBucket
+        PaintBucket,
+        Link2,
+        Image as ImageIcon,
+        AlertTriangle,
     } from "lucide-svelte";
     import { isRightPanelOpen, isLeftPanelOpen } from "$lib/app/state/layoutStore";
     import { pdfNavState } from "$lib/features/pdf/pdfNavStore";
@@ -80,7 +83,14 @@
     import NotebookCanvasPlaceholder from "$lib/features/canvas/components/NotebookCanvasPlaceholder.svelte";
     import CanvasBlock from "$lib/features/editor/components/CanvasBlock.svelte";
     import TableBlock from "$lib/features/editor/components/TableBlock.svelte";
+    import ReferenceBlock from "$lib/features/editor/components/ReferenceBlock.svelte";
+    import ImageBlock from "$lib/features/editor/components/ImageBlock.svelte";
+    import BlockState from "$lib/features/editor/components/BlockState.svelte";
     import PDFViewer from "$lib/features/pdf/components/PDFViewer.svelte";
+    import { serializeLink } from "$lib/utils/linkParser";
+    import { addToast } from "$lib/shared/state/toastStore";
+
+    let { browserHarness = false } = $props<{ browserHarness?: boolean }>();
 
     // Track which note and version we've initialized for
     let initializedNoteId: string | null = null;
@@ -98,6 +108,7 @@
 
     // Block interaction state
     let hoveredBlockId = $state<string | null>(null);
+    let openBlockMenuId = $state<string | null>(null);
     let confirmDeleteOpen = $state(false);
     let pendingDeleteBlockId = $state<string | null>(null);
 
@@ -115,7 +126,7 @@
             replaceSelectionWithLink?: (s: string) => void;
             getSelectedText?: () => string;
         } | null
-    > = {};
+    > = $state({});
 
     function handleBlockFocusIn(blockId: string, blockType: string) {
         focusedBlock = { id: blockId, type: blockType };
@@ -260,15 +271,50 @@
         triggerSave();
     }
 
-    function convertBlock(blockId: string, targetType: string) {
+    function getDefaultBlockData(type: string, content = ""): Record<string, unknown> {
+        if (type === "code") return { code: content, language: "plaintext" };
+        if (type === "todo") return { content, checked: false };
+        if (type === "table") {
+            return {
+                columns: [{ id: "col-1", header: "Column", width: 180, align: "left", type: "text", options: [] }],
+                rows: [{
+                    id: "row-1",
+                    height: "comfortable",
+                    cells: { "col-1": { value: content, raw: content, checked: false, tags: [] } },
+                }],
+                has_header_row: true,
+                has_header_col: false,
+                stripe_rows: false,
+                row_height: "comfortable",
+                caption: "",
+            };
+        }
+        if (type === "canvas") {
+            return {
+                canvas_ref: `${crypto.randomUUID()}.jcanvas`,
+                thumbnail_ref: null,
+                page_size: { preset: "16:9", width: 1280, height: 720 },
+            };
+        }
+        if (type === "image") return { src: "", alt: content, caption: "" };
+        if (type === "link") return { title: content || "Untitled reference", path: "", meta: "", refType: "note" };
+        return { content };
+    }
+
+    function convertBlock(blockId: string, targetType: string, preserveContent = false) {
         const block = currentBlocks.find(b => b.blockId === blockId);
         if (block) {
+            const content = preserveContent
+                ? blockContents[blockId] || String(block.data?.content ?? block.data?.code ?? "")
+                : "";
             block.type = targetType;
+            block.data = getDefaultBlockData(targetType, content);
+            blockContents[blockId] = targetType === "code" ? content : String(block.data.content ?? "");
             if (targetType === "code") {
                 blockLanguages[blockId] = "plaintext";
+            } else {
+                delete blockLanguages[blockId];
             }
-            // Clear content for blocks that use the shortcut triggers
-            blockContents[blockId] = "";
             triggerSave();
             rerenderBlocks();
         }
@@ -375,6 +421,15 @@
                 },
             };
         });
+        if (browserHarness) {
+            activeNoteContent.set({
+                noteId: initializedNoteId,
+                title: currentTitle,
+                blocks: blocksToSave,
+            });
+            return;
+        }
+
         saveNoteContentDebounced(initializedNoteId, currentTitle, blocksToSave);
     }
 
@@ -390,8 +445,10 @@
 
     async function insertBlockAt(index: number, type: string = "text") {
         if (!$activeNoteId) return;
-        
-        const newBlock = await createBlockCmd($activeNoteId, type);
+
+        const newBlock = browserHarness
+            ? createHarnessBlock(type)
+            : await createBlockCmd($activeNoteId, type);
         if (!newBlock) return;
 
         currentBlocks = [
@@ -416,6 +473,20 @@
         triggerSave();
     }
 
+    function createHarnessBlock(type: string): NoteBlock {
+        const blockId = `debug-${type}-${crypto.randomUUID()}`;
+        const data = getDefaultBlockData(type);
+
+        return {
+            blockId,
+            type,
+            data,
+            version: "1",
+            tags: [],
+            backlinks: [],
+        };
+    }
+
     function appendBlock() {
         insertBlockAt(currentBlocks.length, "text");
     }
@@ -438,9 +509,54 @@
         confirmDeleteOpen = false;
         pendingDeleteBlockId = null;
         hoveredBlockId = null;
+        openBlockMenuId = null;
 
         // Keyed {#each} handles DOM removal surgically — no rerenderBlocks()
         triggerSave();
+    }
+
+    function duplicateBlock(blockId: string) {
+        const index = currentBlocks.findIndex((block) => block.blockId === blockId);
+        if (index < 0) return;
+
+        const source = currentBlocks[index];
+        const duplicateId = crypto.randomUUID();
+        const duplicate = JSON.parse(JSON.stringify(source)) as NoteBlock;
+        duplicate.blockId = duplicateId;
+        duplicate.version = "1";
+        if (duplicate.type === "canvas") {
+            duplicate.data = {
+                ...duplicate.data,
+                canvas_ref: `${crypto.randomUUID()}.jcanvas`,
+                thumbnail_ref: null,
+            };
+        }
+
+        currentBlocks = [
+            ...currentBlocks.slice(0, index + 1),
+            duplicate,
+            ...currentBlocks.slice(index + 1),
+        ];
+        blockContents[duplicateId] = blockContents[blockId] ?? String(source.data?.content ?? source.data?.code ?? "");
+        if (source.type === "code") blockLanguages[duplicateId] = blockLanguages[blockId] ?? "plaintext";
+        triggerSave();
+        addToast("success", "Block duplicated");
+    }
+
+    async function copyBlockLink(blockId: string) {
+        if (!initializedNoteId) return;
+        const block = currentBlocks.find((item) => item.blockId === blockId);
+        if (!block) return;
+
+        const source = blockContents[blockId] || String(block.data?.content ?? block.data?.code ?? "");
+        const display = source.replace(/\s+/g, " ").trim().slice(0, 48) || `${block.type} block`;
+        const syntax = serializeLink(display, "block", `${initializedNoteId}/${blockId}`);
+        try {
+            await navigator.clipboard.writeText(syntax);
+            addToast("success", "Block link copied");
+        } catch {
+            addToast("error", "Could not copy block link");
+        }
     }
 
     function moveBlock(blockId: string, direction: "up" | "down") {
@@ -539,21 +655,39 @@
 
 <svelte:window onmouseup={handleBlockMouseUp} onkeydown={handleGlobalKeydown} />
 
-<div class="h-screen flex-grow bg-neutral-900 flex flex-col font-mono min-w-0">
+<div class="h-screen flex-grow flex flex-col font-mono min-w-0" style="background: var(--sushi-bg);">
     <!-- Editor Toolbar -->
-    <div class="h-12 border-b border-neutral-800 flex items-center px-6 gap-2">
-        <button
-            class="p-1.5 text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800 rounded transition-colors"
-            onclick={() => ($isLeftPanelOpen = !$isLeftPanelOpen)}
-            title={$isLeftPanelOpen ? "Close Explorer" : "Open Explorer"}
-        >
-            {#if $isLeftPanelOpen}
-                <PanelLeftClose size={16} />
-            {:else}
-                <PanelLeftOpen size={16} />
+    <div class="editor-toolbar" style="border-color: var(--sushi-border); background: var(--sushi-bg);">
+        {#if !$isLeftPanelOpen}
+            <button
+                class="toolbar-panel-button"
+                onclick={() => ($isLeftPanelOpen = true)}
+                title="Open Explorer"
+                aria-label="Open Explorer"
+            >
+                <PanelLeftOpen size={14} strokeWidth={1.75} />
+            </button>
+            <span class="toolbar-divider"></span>
+        {/if}
+
+        <div class="toolbar-breadcrumb" aria-label="Current location">
+            <span class="breadcrumb-parent">Vault</span>
+            {#if $activeNoteContent || $currentView.type !== "empty"}
+                <span class="breadcrumb-separator">/</span>
+                <span class="breadcrumb-current">
+                    {$activeNoteContent?.title ??
+                        ($currentView.type === "canvas"
+                            ? "Canvas"
+                            : $currentView.type === "pdf"
+                              ? "PDF"
+                              : $currentView.type === "book"
+                                ? "Notebook"
+                                : "Workspace")}
+                </span>
             {/if}
-        </button>
-        <div class="w-px h-4 bg-neutral-800 mx-1"></div>
+        </div>
+
+        <div class="context-toolbar" aria-label="Contextual editor controls">
 
         {#if $currentView.type === 'pdf'}
             <!-- ── PDF toolbar ── -->
@@ -859,35 +993,39 @@
                     >
                 {/if}
             {/each}
-        {:else}
-            <!-- No block focused — subtle hint -->
-            <span class="text-xs text-neutral-700 italic select-none"
-                >Select a block to format</span
-            >
         {/if}
+        </div>
 
         <div class="flex-grow"></div>
-        {#if $isSavingNote}
-            <span class="text-xs text-yellow-500 flex items-center gap-1">
-                <Loader2 size={12} class="animate-spin" />
-                Saving...
-            </span>
-        {:else if $activeNoteContent}
-            <span class="text-xs text-neutral-600">Saved</span>
+        {#if $activeNoteContent}
+            <span class="editor-mode-badge">Editing</span>
         {/if}
 
-        <div class="w-px h-4 bg-neutral-800 mx-2"></div>
+        {#if $isSavingNote}
+            <span class="save-status saving">
+                <Loader2 size={11} strokeWidth={2} class="animate-spin" />
+                Saving
+            </span>
+        {:else if $activeNoteContent}
+            <span class="save-status">
+                <Check size={11} strokeWidth={2.5} />
+                Saved
+            </span>
+        {/if}
+
+        <span class="toolbar-divider"></span>
         <button
-            class="p-1.5 text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800 rounded transition-colors"
+            class="toolbar-panel-button"
+            class:active={$isRightPanelOpen}
             onclick={() => ($isRightPanelOpen = !$isRightPanelOpen)}
             title={$isRightPanelOpen
                 ? "Close Details Panel"
                 : "Open Details Panel"}
         >
             {#if $isRightPanelOpen}
-                <PanelRightClose size={16} />
+                <PanelRightClose size={14} strokeWidth={1.75} />
             {:else}
-                <PanelRightOpen size={16} />
+                <PanelRightOpen size={14} strokeWidth={1.75} />
             {/if}
         </button>
     </div>
@@ -905,7 +1043,7 @@
         </div>
     {:else}
         <div class="flex-grow overflow-y-auto editor-content-area">
-        <div class="p-12 max-w-4xl mx-auto w-full">
+        <div class="editor-column">
             {#if $currentView.type === "book"}
                 <NotebookCanvasPlaceholder bookId={$currentView.bookId} filePath={$currentView.filePath} />
             {:else if $isLoadingNote}
@@ -915,15 +1053,15 @@
         {:else if !$activeNoteId || $currentView.type === "empty"}
             <!-- No note selected — branded home -->
             <div
-                class="flex flex-col items-center justify-center h-full text-neutral-500 gap-4"
+                class="flex flex-col items-center justify-center h-full text-neutral-500 gap-3"
             >
                 <img
                     src="/logo2.png"
                     alt="Sushi"
-                    class="w-20 h-20 object-contain opacity-40"
+                    class="w-14 h-14 object-contain opacity-50"
                 />
-                <p class="text-lg font-semibold text-neutral-400">Sushi</p>
-                <p class="text-sm">
+                <p class="text-[15px] font-medium text-neutral-600">Sushi</p>
+                <p class="text-xs text-neutral-700">
                     Select a note from the sidebar or create a new one
                 </p>
             </div>
@@ -932,7 +1070,8 @@
             {#key initializedNoteId}
                 <!-- Title -->
                 <textarea
-                    class="text-4xl font-bold text-neutral-100 mb-8 outline-none bg-transparent w-full placeholder:text-neutral-600 resize-none overflow-hidden h-auto block"
+                    class="note-title-input"
+                    style="color: var(--sushi-text-strong);"
                     maxlength="256"
                     rows="1"
                     placeholder="Untitled Note"
@@ -971,7 +1110,10 @@
                             <!-- svelte-ignore a11y_no_static_element_interactions -->
                             <div
                                 class="block-wrapper"
+                                class:block-artifact={block.type !== "text" && block.type !== "todo"}
                                 class:block-hovered={hoveredBlockId ===
+                                    block.blockId}
+                                class:block-menu-open={openBlockMenuId ===
                                     block.blockId}
                                 class:block-dragging={$isBlockDragging &&
                                     $dragBlockIndex === i}
@@ -993,71 +1135,53 @@
                                     )}
                                 onfocusout={handleBlockFocusOut}
                             >
-                                <!-- Drag handle -->
-                                <!-- svelte-ignore a11y_no_static_element_interactions -->
-                                <div
-                                    class="drag-handle"
-                                    onmousedown={(e) => {
-                                        e.preventDefault();
-                                        if (e.button === 0) startBlockDrag(i);
-                                    }}
-                                    title="Hold to drag"
-                                >
-                                    <div class="handle-dots">
-                                        <span></span><span></span><span></span>
-                                        <span></span><span></span><span></span>
+                                <div class="block-left-gutter">
+                                    <div class="block-left-controls">
+                                        <!-- Drag handle -->
+                                        <!-- svelte-ignore a11y_no_static_element_interactions -->
+                                        <div
+                                            class="drag-handle"
+                                            onmousedown={(e) => {
+                                                e.preventDefault();
+                                                if (e.button === 0) startBlockDrag(i);
+                                            }}
+                                            title="Hold to drag"
+                                        >
+                                            <div class="handle-dots">
+                                                <span></span><span></span><span></span>
+                                                <span></span><span></span><span></span>
+                                            </div>
+                                        </div>
+
+                                        <div class="block-type-icon" aria-hidden="true">
+                                            {#if block.type === "code"}
+                                                <Code size={10} strokeWidth={1.75} />
+                                            {:else if block.type === "todo"}
+                                                <List size={10} strokeWidth={1.75} />
+                                            {:else if block.type === "latex"}
+                                                <Heading3 size={10} strokeWidth={1.75} />
+                                            {:else if block.type === "canvas"}
+                                                <Maximize size={10} strokeWidth={1.75} />
+                                            {:else if block.type === "table"}
+                                                <Rows size={10} strokeWidth={1.75} />
+                                            {:else if block.type === "link"}
+                                                <Link2 size={10} strokeWidth={1.75} />
+                                            {:else if block.type === "image"}
+                                                <ImageIcon size={10} strokeWidth={1.75} />
+                                            {:else if block.type === "failed"}
+                                                <AlertTriangle size={10} strokeWidth={1.75} />
+                                            {:else if block.type === "loading"}
+                                                <Loader2 size={10} strokeWidth={1.75} />
+                                            {:else}
+                                                <AlignLeft size={10} strokeWidth={1.75} />
+                                            {/if}
+                                        </div>
                                     </div>
                                 </div>
-                                <BlockToolbar
-                                    visible={hoveredBlockId === block.blockId}
-                                    isFirst={i === 0}
-                                    isLast={i === currentBlocks.length - 1}
-                                    ondelete={() =>
-                                        requestDeleteBlock(block.blockId)}
-                                    onmoveup={() =>
-                                        moveBlock(block.blockId, "up")}
-                                    onmovedown={() =>
-                                        moveBlock(block.blockId, "down")}
-                                />
 
-                                {#if block.type === "text"}
-                                    <!-- RichTextBlock: markdown + KaTeX + links, Typora-style edit -->
-                                    <RichTextBlock
-                                        bind:this={blockRefs[block.blockId]}
-                                        blockId={block.blockId}
-                                        initialContent={blockContents[
-                                            block.blockId
-                                        ] || ""}
-                                        notesList={$notesList}
-                                        className="text-neutral-300 p-3"
-                                        onchange={handleLinkedBlockChange}
-                                        onconvert={convertBlock}
-                                        onnavigate={handleNavigate}
-                                        onlinkstart={handleLinkStart}
-                                        onmovetonext={handleMoveToNext}
-                                        onmovetoprev={handleMoveToPrev}
-                                    />
-                                {:else if block.type === "code"}
-                                    <CodeBlock
-                                        blockId={block.blockId}
-                                        initialCode={blockContents[
-                                            block.blockId
-                                        ] || ""}
-                                        initialLanguage={blockLanguages[
-                                            block.blockId
-                                        ] || "plaintext"}
-                                        onchange={handleCodeBlockChange}
-                                        onlanguagechange={handleCodeLanguageChange}
-                                        onescape={handleCodeBlockEscape}
-                                    />
-                                {:else if block.type === "todo"}
-                                    <div class="flex items-start gap-2 p-3">
-                                        <input
-                                            type="checkbox"
-                                            checked={block.data?.checked ||
-                                                false}
-                                            class="accent-orange-500 mt-1 flex-shrink-0"
-                                        />
+                                <div class="block-card">
+                                    {#if block.type === "text"}
+                                        <!-- RichTextBlock: markdown + KaTeX + links, Typora-style edit -->
                                         <RichTextBlock
                                             bind:this={blockRefs[block.blockId]}
                                             blockId={block.blockId}
@@ -1065,49 +1189,151 @@
                                                 block.blockId
                                             ] || ""}
                                             notesList={$notesList}
-                                            className="text-neutral-300 flex-1"
+                                            className="prose-block"
                                             onchange={handleLinkedBlockChange}
                                             onconvert={convertBlock}
                                             onnavigate={handleNavigate}
                                             onlinkstart={handleLinkStart}
+                                            onmovetonext={handleMoveToNext}
+                                            onmovetoprev={handleMoveToPrev}
+                                        />
+                                    {:else if block.type === "code"}
+                                        <CodeBlock
+                                            blockId={block.blockId}
+                                            initialCode={blockContents[
+                                                block.blockId
+                                            ] || ""}
+                                            initialLanguage={blockLanguages[
+                                                block.blockId
+                                            ] || "plaintext"}
+                                            onchange={handleCodeBlockChange}
+                                            onlanguagechange={handleCodeLanguageChange}
+                                            onescape={handleCodeBlockEscape}
+                                        />
+                                    {:else if block.type === "todo"}
+                                        <div class="todo-block">
+                                            <input
+                                                type="checkbox"
+                                                checked={block.data?.checked ||
+                                                    false}
+                                                class="todo-checkbox"
+                                            />
+                                            <RichTextBlock
+                                                bind:this={blockRefs[block.blockId]}
+                                                blockId={block.blockId}
+                                                initialContent={blockContents[
+                                                    block.blockId
+                                                ] || ""}
+                                                notesList={$notesList}
+                                                className="prose-block todo-text"
+                                                onchange={handleLinkedBlockChange}
+                                                onconvert={convertBlock}
+                                                onnavigate={handleNavigate}
+                                                onlinkstart={handleLinkStart}
+                                            />
+                                        </div>
+                                    {:else if block.type === "latex"}
+                                        <LaTeXBlock
+                                            bind:this={blockRefs[block.blockId]}
+                                            blockId={block.blockId}
+                                            initialContent={blockContents[
+                                                block.blockId
+                                            ] || ""}
+                                            className="artifact-pad"
+                                            onchange={handleLinkedBlockChange}
+                                        />
+                                    {:else if block.type === "canvas"}
+                                        {#if browserHarness}
+                                            <div class="canvas-harness-preview">
+                                                <div class="canvas-harness-grid"></div>
+                                                <div class="canvas-harness-empty">
+                                                    <Maximize size={18} strokeWidth={1.7} />
+                                                    <span>Canvas preview</span>
+                                                </div>
+                                            </div>
+                                        {:else}
+                                            <CanvasBlock
+                                                blockId={block.blockId}
+                                                noteId={initializedNoteId!}
+                                                initialData={block.data as any}
+                                                onchange={handleCanvasBlockChange}
+                                            />
+                                        {/if}
+                                    {:else if block.type === "table"}
+                                        <TableBlock
+                                            block={block as any}
+                                            noteId={initializedNoteId!}
+                                            on:change={(e) => handleTableBlockChange(e.detail)}
+                                            on:focus={() => handleBlockFocusIn(block.blockId, block.type)}
+                                            on:blur={handleBlockFocusOut}
+                                            on:delete={() => requestDeleteBlock(block.blockId)}
+                                        />
+                                    {:else if block.type === "link"}
+                                        <ReferenceBlock
+                                            title={String(block.data?.title ?? "Untitled reference")}
+                                            path={String(block.data?.path ?? "")}
+                                            meta={String(block.data?.meta ?? "")}
+                                            refType={(block.data?.refType ?? "note") as
+                                                | "note"
+                                                | "resource"
+                                                | "directory"}
+                                            onclick={() => {
+                                                const target = block.data?.noteId;
+                                                if (typeof target === "string") {
+                                                    handleNavigate(target, null);
+                                                }
+                                            }}
+                                        />
+                                    {:else if block.type === "image"}
+                                        <ImageBlock
+                                            src={String(block.data?.src ?? block.data?.url ?? "")}
+                                            alt={String(block.data?.alt ?? "")}
+                                            caption={String(block.data?.caption ?? "")}
+                                        />
+                                    {:else if block.type === "failed"}
+                                        <BlockState
+                                            state="failed"
+                                            blockType={String(block.data?.blockType ?? "content")}
+                                            error={String(block.data?.error ?? "Content integrity check failed - stored data may be corrupted.")}
+                                            onretry={() => {
+                                                if (initializedNoteId) loadNote(initializedNoteId);
+                                            }}
+                                        />
+                                    {:else if block.type === "loading"}
+                                        <BlockState
+                                            state="loading"
+                                            blockType={String(block.data?.blockType ?? "content")}
+                                        />
+                                    {:else}
+                                        <div
+                                            class="editor-block fallback-block"
+                                            contenteditable="true"
+                                            data-block-id={block.blockId}
+                                            use:initContent={block.blockId}
+                                            oninput={(e) =>
+                                                handleBlockInput(block.blockId, e)}
+                                        ></div>
+                                    {/if}
+                                </div>
+
+                                <div class="block-right-gutter">
+                                    <div class="block-right-controls">
+                                        <BlockToolbar
+                                            visible={hoveredBlockId === block.blockId ||
+                                                openBlockMenuId === block.blockId}
+                                            blockType={block.type}
+                                            ondelete={() =>
+                                                requestDeleteBlock(block.blockId)}
+                                            onduplicate={() => duplicateBlock(block.blockId)}
+                                            onconvert={(type) =>
+                                                convertBlock(block.blockId, type, true)}
+                                            oncopylink={() => copyBlockLink(block.blockId)}
+                                            onopenchange={(open) => {
+                                                openBlockMenuId = open ? block.blockId : null;
+                                            }}
                                         />
                                     </div>
-                                {:else if block.type === "latex"}
-                                    <LaTeXBlock
-                                        bind:this={blockRefs[block.blockId]}
-                                        blockId={block.blockId}
-                                        initialContent={blockContents[
-                                            block.blockId
-                                        ] || ""}
-                                        className="p-1"
-                                        onchange={handleLinkedBlockChange}
-                                    />
-                                {:else if block.type === "canvas"}
-                                    <CanvasBlock
-                                        blockId={block.blockId}
-                                        noteId={initializedNoteId!}
-                                        initialData={block.data as any}
-                                        onchange={handleCanvasBlockChange}
-                                    />
-                                {:else if block.type === "table"}
-                                    <TableBlock 
-                                        block={block as any} 
-                                        noteId={initializedNoteId!} 
-                                        on:change={(e) => handleTableBlockChange(e.detail)}
-                                        on:focus={() => handleBlockFocusIn(block.blockId, block.type)}
-                                        on:blur={handleBlockFocusOut}
-                                        on:delete={() => requestDeleteBlock(block.blockId)}
-                                    />
-                                {:else}
-                                    <div
-                                        class="editor-block text-neutral-300 outline-none p-3 whitespace-pre-wrap"
-                                        contenteditable="true"
-                                        data-block-id={block.blockId}
-                                        use:initContent={block.blockId}
-                                        oninput={(e) =>
-                                            handleBlockInput(block.blockId, e)}
-                                    ></div>
-                                {/if}
+                                </div>
                             </div>
                         {/each}
 
@@ -1150,6 +1376,133 @@
 <LinkModal />
 
 <style>
+    .editor-toolbar {
+        height: 44px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 20px;
+        border-bottom: 1px solid;
+        flex-shrink: 0;
+    }
+
+    .toolbar-breadcrumb {
+        display: flex;
+        min-width: 0;
+        flex: 1 1 160px;
+        align-items: center;
+        gap: 5px;
+        overflow: hidden;
+        line-height: 1;
+    }
+
+    .breadcrumb-parent,
+    .breadcrumb-current {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .breadcrumb-parent {
+        max-width: 72px;
+        color: #3a3a40;
+        font-size: 12.5px;
+        font-weight: 400;
+    }
+
+    .breadcrumb-separator {
+        color: #27272a;
+        font-size: 12px;
+        flex-shrink: 0;
+    }
+
+    .breadcrumb-current {
+        max-width: 240px;
+        color: #71717a;
+        font-size: 12.5px;
+        font-weight: 500;
+    }
+
+    .context-toolbar {
+        display: flex;
+        min-width: 0;
+        max-width: 58%;
+        height: 32px;
+        align-items: center;
+        gap: 2px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+    }
+
+    .context-toolbar:empty {
+        display: none;
+    }
+
+    .context-toolbar::-webkit-scrollbar {
+        display: none;
+    }
+
+    .editor-mode-badge {
+        padding: 2px 7px;
+        border-radius: 4px;
+        color: var(--sushi-accent);
+        background: var(--sushi-accent-soft);
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 1.6;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        user-select: none;
+    }
+
+    .save-status {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        color: #27272a;
+        font-size: 11.5px;
+        font-weight: 400;
+        white-space: nowrap;
+    }
+
+    .save-status.saving {
+        color: #52525b;
+    }
+
+    .toolbar-divider {
+        width: 1px;
+        height: 14px;
+        background: rgba(255, 255, 255, 0.08);
+        flex-shrink: 0;
+    }
+
+    .toolbar-panel-button {
+        width: 28px;
+        height: 28px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #3a3a40;
+        cursor: pointer;
+        transition: background 150ms ease, color 150ms ease;
+    }
+
+    .toolbar-panel-button:hover {
+        background: rgba(255, 255, 255, 0.09);
+        color: #a1a1aa;
+    }
+
+    .toolbar-panel-button.active {
+        background: rgba(255, 255, 255, 0.07);
+        color: #71717a;
+    }
+
     /* Context-aware toolbar format buttons */
     .toolbar-fmt-btn {
         display: inline-flex;
@@ -1157,11 +1510,11 @@
         justify-content: center;
         min-width: 26px;
         height: 26px;
-        padding: 0 4px;
-        border-radius: 4px;
+        padding: 0 5px;
+        border-radius: 6px;
         background: none;
         border: none;
-        color: #9ca3af;
+        color: var(--sushi-muted-2);
         cursor: pointer;
         transition:
             background 0.1s,
@@ -1169,23 +1522,118 @@
         line-height: 1;
     }
     .toolbar-fmt-btn:hover {
-        background: #2d2d2d;
-        color: #f3f4f6;
+        background: var(--sushi-surface-strong);
+        color: #a1a1aa;
     }
     .toolbar-fmt-btn:active {
         background: rgba(249, 115, 22, 0.15);
-        color: #f97316;
+        color: var(--sushi-accent);
     }
     .toolbar-fmt-btn.active-view-mode {
-        background: #2d2d2d;
-        color: #f3f4f6;
-        box-shadow: inset 0 0 0 1px #404040;
+        background: var(--sushi-surface-strong);
+        color: var(--sushi-text-strong);
+        box-shadow: inset 0 0 0 1px var(--sushi-border-strong);
+    }
+
+    .table-toolbar {
+        font-size: 11.5px;
+        color: #71717a;
+        scrollbar-width: none;
+    }
+
+    .table-toolbar::-webkit-scrollbar {
+        display: none;
+    }
+
+    .table-toolbar button {
+        min-height: 26px;
+        padding-top: 0;
+        padding-bottom: 0;
+        border-radius: 5px;
+        color: #71717a;
+        background: transparent;
+        font-size: 11.5px;
+        font-weight: 400;
+    }
+
+    .table-toolbar button:hover:not(:disabled) {
+        color: #d4d4d8;
+        background: var(--sushi-surface-strong);
+    }
+
+    .table-toolbar button:disabled {
+        color: #3a3a40;
+        opacity: 1;
+    }
+
+    .table-toolbar select {
+        height: 26px;
+        padding: 0 7px;
+        border-color: var(--sushi-border-strong);
+        border-radius: 5px;
+        background: var(--sushi-surface);
+        color: #71717a;
+        font-size: 11.5px;
+    }
+
+    @media (max-width: 720px) {
+        .editor-toolbar {
+            gap: 7px;
+            padding: 0 10px;
+        }
+
+        .breadcrumb-parent,
+        .breadcrumb-separator,
+        .editor-mode-badge {
+            display: none;
+        }
+
+        .context-toolbar {
+            max-width: 52%;
+        }
+    }
+
+    .editor-column {
+        width: 100%;
+        max-width: 924px;
+        margin: 0 auto;
+        padding: 32px 24px 56px;
+    }
+
+    .note-title-input {
+        display: block;
+        width: 100%;
+        height: auto;
+        margin-bottom: 32px;
+        overflow: hidden;
+        resize: none;
+        border: 0;
+        background: transparent;
+        color: var(--sushi-text-strong);
+        font-family: var(--sushi-font-mono);
+        font-size: 28px;
+        font-weight: 700;
+        line-height: 1.25;
+        letter-spacing: 0;
+        outline: none;
+    }
+
+    .note-title-input::placeholder {
+        color: #3f3f46;
+    }
+
+    @media (min-width: 768px) {
+        .editor-column {
+            padding: 40px 32px 72px;
+        }
     }
 
     .blocks-container {
+        position: relative;
+        isolation: isolate;
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: 0;
     }
 
     /* Prevent text selection while dragging blocks */
@@ -1196,42 +1644,120 @@
 
     .block-wrapper {
         position: relative;
-        border: 1px solid transparent;
-        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        background: transparent;
+        border-radius: 6px;
         transition:
-            border-color 0.15s ease,
             margin 0.25s ease,
             opacity 0.2s ease;
-        padding-left: 24px;
+        overflow: visible;
     }
 
-    .block-wrapper.block-hovered {
-        border-color: #404040;
+    .block-wrapper.block-artifact {
+        align-items: flex-start;
+    }
+
+    .block-wrapper.block-menu-open {
+        z-index: 12000;
+        isolation: isolate;
+    }
+
+    .block-card {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        border: 1px solid var(--sushi-border);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.015);
+        transition:
+            border-color 0.15s ease,
+            box-shadow 0.15s ease;
+    }
+
+    .block-wrapper.block-hovered .block-card {
+        border-color: var(--sushi-border-strong);
+        box-shadow:
+            0 0 0 1px rgba(255, 255, 255, 0.04),
+            0 4px 16px rgba(0, 0, 0, 0.12);
+    }
+
+    .block-wrapper.block-artifact .block-card {
+        overflow: visible;
+    }
+
+    .block-left-gutter {
+        width: 28px;
+        position: relative;
+        align-self: stretch;
+        flex-shrink: 0;
+        opacity: 0;
+        transition: opacity 0.12s ease;
+        pointer-events: none;
+    }
+
+    .block-left-controls,
+    .block-right-controls {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+    }
+
+    .block-left-controls {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+    }
+
+    .block-right-gutter {
+        width: 32px;
+        position: relative;
+        align-self: stretch;
+        flex-shrink: 0;
+        opacity: 0;
+        transition: opacity 0.12s ease;
+        pointer-events: none;
+    }
+
+    .block-artifact .block-left-controls {
+        top: 10px;
+        transform: translateX(-50%);
+    }
+
+    .block-artifact .block-right-controls {
+        top: 8px;
+        transform: translateX(-50%);
+    }
+
+    .block-wrapper.block-hovered .block-left-gutter,
+    .block-wrapper:hover .block-left-gutter,
+    .block-wrapper.block-hovered .block-right-gutter,
+    .block-wrapper:hover .block-right-gutter,
+    .block-wrapper.block-menu-open .block-left-gutter,
+    .block-wrapper.block-menu-open .block-right-gutter {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .block-wrapper.block-menu-open .block-right-gutter {
+        transition: none;
     }
 
     /* Drag handle */
     .drag-handle {
-        position: absolute;
-        left: 0;
-        top: 0;
-        bottom: 0;
-        width: 20px;
+        width: 18px;
+        height: 16px;
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: grab;
-        opacity: 0;
-        transition: opacity 0.15s ease;
-        border-radius: 4px 0 0 4px;
-    }
-
-    .block-wrapper.block-hovered .drag-handle,
-    .block-wrapper:hover .drag-handle {
-        opacity: 1;
+        border-radius: 4px;
     }
 
     .drag-handle:hover {
-        background: #333;
+        background: rgba(255, 255, 255, 0.05);
     }
 
     .drag-handle:active {
@@ -1240,21 +1766,102 @@
 
     .handle-dots {
         display: grid;
-        grid-template-columns: repeat(2, 4px);
+        grid-template-columns: repeat(2, 3px);
         gap: 2px;
     }
 
     .handle-dots span {
-        width: 4px;
-        height: 4px;
+        width: 3px;
+        height: 3px;
         border-radius: 50%;
-        background: #666;
+        background: var(--sushi-muted-2);
+    }
+
+    .block-type-icon {
+        width: 16px;
+        height: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--sushi-muted);
+    }
+
+    :global(.block-card .prose-block),
+    .fallback-block {
+        min-height: 22px;
+        padding: 11px 14px;
+        color: #a1a1aa;
+        font-family: var(--sushi-font-mono);
+        font-size: 13.5px;
+        font-weight: 400;
+        line-height: 1.75;
+    }
+
+    .todo-block {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 11px 14px;
+    }
+
+    .todo-checkbox {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        accent-color: var(--sushi-accent);
+        margin: 0;
+    }
+
+    :global(.block-card .todo-text) {
+        flex: 1;
+        padding: 0;
+    }
+
+    :global(.block-card .artifact-pad) {
+        padding: 12px 16px;
+        color: #d4d4d8;
+        font-family: var(--sushi-font-mono);
+        font-size: 13.5px;
+        line-height: 1.65;
+    }
+
+    .canvas-harness-preview {
+        position: relative;
+        min-height: 360px;
+        overflow: hidden;
+        background: #101012;
+    }
+
+    .canvas-harness-grid {
+        position: absolute;
+        inset: 0;
+        background-image:
+            linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+        background-size: 24px 24px;
+        opacity: 0.55;
+    }
+
+    .canvas-harness-empty {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        color: var(--sushi-muted);
+        font-family: var(--sushi-font-mono);
+        font-size: 12px;
     }
 
     /* Dragging state */
     .block-wrapper.block-dragging {
         opacity: 0.35;
-        border-color: #525252;
+    }
+
+    .block-wrapper.block-dragging .block-card {
+        border-color: var(--sushi-border-strong);
         border-style: dashed;
     }
 
@@ -1266,8 +1873,8 @@
     .block-wrapper.block-drop-above::before {
         content: "";
         position: absolute;
-        left: 24px;
-        right: 0;
+        left: 28px;
+        right: 32px;
         top: -52px;
         height: 48px;
         border: 2px dashed rgba(249, 115, 22, 0.6);
@@ -1283,8 +1890,8 @@
     .block-wrapper.block-drop-below::after {
         content: "";
         position: absolute;
-        left: 24px;
-        right: 0;
+        left: 28px;
+        right: 32px;
         bottom: -52px;
         height: 48px;
         border: 2px dashed rgba(249, 115, 22, 0.6);

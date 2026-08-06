@@ -418,7 +418,6 @@
         align-items: center;
         justify-content: center;
         background: rgba(0, 0, 0, 0.6);
-        backdrop-filter: blur(8px);
         animation: fadeIn 0.15s ease-out;
     }
 
@@ -430,15 +429,13 @@
     /* ── Panel ────────────────────────────────────────────────── */
     .settings-panel {
         width: min(620px, 92vw);
-        max-height: 85vh;
+        max-height: 90vh;
         display: flex;
         flex-direction: column;
-        background: rgba(23, 23, 23, 0.95);
-        border: 1px solid rgba(63, 63, 70, 0.5);
+        background: #18181b;
+        border: 1px solid #404040;
         border-radius: 16px;
-        box-shadow:
-            0 25px 50px rgba(0, 0, 0, 0.5),
-            0 0 0 1px rgba(255, 255, 255, 0.03);
+        box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
         animation: slideUp 0.2s ease-out;
         overflow: hidden;
     }
@@ -453,7 +450,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 20px 24px 0;
+        padding: 24px 24px 0;
     }
 
     .settings-header h2 {
@@ -461,7 +458,7 @@
         font-weight: 600;
         color: #f4f4f5;
         margin: 0;
-        letter-spacing: -0.01em;
+        letter-spacing: 0;
     }
 
     .close-btn {
@@ -485,22 +482,22 @@
     /* ── Tabs ─────────────────────────────────────────────────── */
     .tab-bar {
         display: flex;
-        gap: 2px;
+        gap: 6px;
         padding: 16px 24px 0;
-        border-bottom: 1px solid rgba(63, 63, 70, 0.3);
+        border-bottom: 1px solid #404040;
     }
 
     .tab-btn {
         display: flex;
         align-items: center;
         gap: 6px;
-        padding: 8px 16px 12px;
+        padding: 8px 10px 12px;
         background: transparent;
         border: none;
         border-bottom: 2px solid transparent;
         color: #a1a1aa;
-        font-size: 0.85rem;
-        font-weight: 500;
+        font-size: 13px;
+        font-weight: 400;
         cursor: pointer;
         transition: all 0.15s;
         font-family: inherit;
@@ -517,7 +514,7 @@
     .settings-content {
         flex: 1;
         overflow-y: auto;
-        padding: 20px 24px;
+        padding: 16px 24px;
         scrollbar-width: thin;
         scrollbar-color: rgba(82, 82, 91, 0.5) transparent;
     }
@@ -530,7 +527,7 @@
         gap: 12px;
         padding: 48px 0;
         color: #71717a;
-        font-size: 0.9rem;
+        font-size: 12px;
     }
 
     /* ── Sections ─────────────────────────────────────────────── */
@@ -549,9 +546,14 @@
         color: #d4d4d8;
     }
     .section-header h3 {
-        font-size: 0.95rem;
-        font-weight: 600;
+        font-size: 15px;
+        font-weight: 700;
         margin: 0;
+    }
+
+    .section-header :global(svg) {
+        width: 15px;
+        height: 15px;
     }
 
     .status-badge {
@@ -560,7 +562,7 @@
         gap: 4px;
         padding: 2px 8px;
         border-radius: 12px;
-        font-size: 0.7rem;
+        font-size: 11px;
         font-weight: 500;
         margin-left: auto;
     }
@@ -585,29 +587,30 @@
 
     .field-label {
         display: block;
-        font-size: 0.8rem;
-        font-weight: 500;
+        font-size: 12px;
+        font-weight: 700;
         color: #a1a1aa;
         margin-bottom: 6px;
     }
 
     .field-readonly {
+        min-height: 42px;
         display: flex;
         align-items: center;
         gap: 8px;
         padding: 10px 14px;
-        background: rgba(39, 39, 42, 0.6);
-        border: 1px solid rgba(63, 63, 70, 0.3);
+        background: #262626;
+        border: 1px solid #404040;
         border-radius: 10px;
         color: #d4d4d8;
-        font-size: 0.85rem;
-        font-family: var(--font-mono, "JetBrains Mono", monospace);
+        font-size: 12px;
+        font-family: inherit;
         word-break: break-all;
     }
 
     .field-hint {
         margin: 6px 0 0;
-        font-size: 0.75rem;
+        font-size: 11.5px;
         color: #71717a;
         line-height: 1.4;
     }
@@ -615,19 +618,20 @@
         padding: 1px 5px;
         background: rgba(63, 63, 70, 0.4);
         border-radius: 4px;
-        font-size: 0.72rem;
+        font-size: 10.5px;
         color: #a1a1aa;
     }
 
     .text-input {
         width: 100%;
-        padding: 10px 14px;
-        background: rgba(39, 39, 42, 0.6);
-        border: 1px solid rgba(63, 63, 70, 0.4);
+        height: 42px;
+        padding: 0 14px;
+        background: #262626;
+        border: 1px solid #404040;
         border-radius: 10px;
         color: #f4f4f5;
-        font-size: 0.85rem;
-        font-family: var(--font-mono, "JetBrains Mono", monospace);
+        font-size: 12px;
+        font-family: inherit;
         outline: none;
         transition: border-color 0.15s;
         box-sizing: border-box;
@@ -700,7 +704,7 @@
     }
 
     .slider-value {
-        font-size: 0.85rem;
+        font-size: 13px;
         font-weight: 600;
         color: #c084fc;
         min-width: 36px;
@@ -726,7 +730,7 @@
         object-fit: contain;
     }
     .about-tagline {
-        font-size: 0.9rem;
+        font-size: 13px;
         color: #a1a1aa;
         margin: 0;
     }
@@ -739,6 +743,7 @@
     }
 
     .stat-card {
+        min-height: 92px;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -750,13 +755,13 @@
         color: #a1a1aa;
     }
     .stat-value {
-        font-size: 1.3rem;
+        font-size: 22px;
         font-weight: 700;
         color: #f4f4f5;
         font-variant-numeric: tabular-nums;
     }
     .stat-label {
-        font-size: 0.72rem;
+        font-size: 10px;
         font-weight: 500;
         text-transform: uppercase;
         letter-spacing: 0.05em;
@@ -769,17 +774,18 @@
         justify-content: flex-end;
         gap: 10px;
         padding: 16px 24px;
-        border-top: 1px solid rgba(63, 63, 70, 0.3);
+        border-top: 1px solid #404040;
     }
 
     .btn {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: 8px 18px;
-        border-radius: 10px;
-        font-size: 0.85rem;
-        font-weight: 500;
+        height: 32px;
+        padding: 0 20px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 700;
         cursor: pointer;
         transition: all 0.15s;
         border: none;
@@ -790,10 +796,15 @@
         cursor: not-allowed;
     }
 
+    .btn :global(svg) {
+        width: 14px;
+        height: 14px;
+    }
+
     .btn-secondary {
-        background: rgba(63, 63, 70, 0.4);
-        color: #a1a1aa;
-        border: 1px solid rgba(63, 63, 70, 0.4);
+        background: #262626;
+        color: #d4d4d4;
+        border: 1px solid #404040;
     }
     .btn-secondary:hover:not(:disabled) {
         background: rgba(63, 63, 70, 0.6);
@@ -801,13 +812,13 @@
     }
 
     .btn-primary {
-        background: rgba(168, 85, 247, 0.15);
-        color: #c084fc;
-        border: 1px solid rgba(168, 85, 247, 0.3);
+        background: var(--sushi-accent);
+        color: #ffffff;
+        border: 1px solid var(--sushi-accent);
     }
     .btn-primary:hover:not(:disabled) {
-        background: rgba(168, 85, 247, 0.25);
-        border-color: rgba(168, 85, 247, 0.5);
+        background: #fb923c;
+        border-color: #fb923c;
     }
 
     /* ── Spin animation ──────────────────────────────────────── */

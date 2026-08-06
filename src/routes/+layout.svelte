@@ -17,6 +17,10 @@
   import { initDiagnosticsPiping } from "$lib/ipc/clients/diagnostics";
   import { initFeatureFlags } from "$lib/app/state/featureFlagStore";
   import { page } from "$app/stores";
+  import "@fontsource/atkinson-hyperlegible-mono/latin-400.css";
+  import "@fontsource/atkinson-hyperlegible-mono/latin-400-italic.css";
+  import "@fontsource/atkinson-hyperlegible-mono/latin-700.css";
+  import "@fontsource/atkinson-hyperlegible-mono/latin-700-italic.css";
   import "../app.css";
 
   // Bootstrap custom diagnostics
@@ -24,35 +28,40 @@
 
   let { children } = $props();
 
-  let isDebugPage = $derived($page.url.pathname === '/debug-canvas');
-
   let appReady = $state(false);
   let innerW = $state(1024);
   $effect(() => { viewportWidth.set(innerW); });
 
   onMount(() => {
-    if (!window.__TAURI__) {
+    document.getElementById("pre-splash")?.remove();
+
+    const hasTauriRuntime = !!(window as any).__TAURI_INTERNALS__;
+    if (!hasTauriRuntime) {
       appReady = true;
     }
 
-    const cleanupNoteListeners = setupNoteEventListeners();
+    const cleanupNoteListeners = hasTauriRuntime ? setupNoteEventListeners() : () => {};
     initGlobalErrorHandler();
-    initFeatureFlags();
+    if (hasTauriRuntime) {
+      initFeatureFlags();
+    }
 
     // ── Flush canvas blocks on app close ──────────────────────────────────
-    const unlistenClose = getCurrentWindow().onCloseRequested(async (event) => {
-      event.preventDefault();
-      window.dispatchEvent(new CustomEvent("sushi:beforeclose"));
-      await Promise.race([
-        new Promise((resolve) => setTimeout(resolve, 800)),
-        allFlushesComplete()
-      ]);
-      try {
-        await getCurrentWindow().destroy();
-      } catch (e) {
-        await invoke("exit_app_cmd");
-      }
-    });
+    const unlistenClose = hasTauriRuntime
+      ? getCurrentWindow().onCloseRequested(async (event) => {
+          event.preventDefault();
+          window.dispatchEvent(new CustomEvent("sushi:beforeclose"));
+          await Promise.race([
+            new Promise((resolve) => setTimeout(resolve, 800)),
+            allFlushesComplete()
+          ]);
+          try {
+            await getCurrentWindow().destroy();
+          } catch (e) {
+            await invoke("exit_app_cmd");
+          }
+        })
+      : Promise.resolve(() => {});
 
     return () => {
       cleanupNoteListeners();
@@ -62,27 +71,31 @@
 </script>
 
 <!-- Loading screen — handles its own lifecycle and event listening -->
-{#if !appReady && !isDebugPage}
+{#if !appReady && !$page.url.pathname.startsWith('/debug-')}
   <SplashScreen onReady={() => appReady = true} />
 {/if}
 
 <svelte:window bind:innerWidth={innerW} />
 
 <!-- App shell renders immediately (behind splash) for instant transition -->
-<div style:visibility={appReady ? "visible" : "hidden"}>
-  <main class="flex h-screen bg-neutral-900 text-neutral-100 overflow-hidden">
-    <NavRail />
-    {#if $activeMainTab === 'notes'}
-      <LeftPanel />
-      {@render children()}
-      <RightPanel />
-    {:else if $activeMainTab === 'canvas'}
-      <CanvasView />
-    {/if}
-    <SearchModal />
-    <SettingsModal />
-    <Toast />
-  </main>
+<div style:visibility={appReady || $page.url.pathname.startsWith('/debug-') ? "visible" : "hidden"}>
+  {#if $page.url.pathname.startsWith('/debug-')}
+    {@render children()}
+  {:else}
+    <main class="flex h-screen overflow-hidden" style="background: var(--sushi-bg); color: var(--sushi-text-strong);">
+      <NavRail />
+      {#if $activeMainTab === 'notes'}
+        <LeftPanel />
+        {@render children()}
+        <RightPanel />
+      {:else if $activeMainTab === 'canvas'}
+        <CanvasView />
+      {/if}
+      <SearchModal />
+      <SettingsModal />
+      <Toast />
+    </main>
+  {/if}
 </div>
 
 

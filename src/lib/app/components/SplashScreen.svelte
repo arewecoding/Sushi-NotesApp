@@ -48,6 +48,12 @@
         // Remove the inline pre-splash that rendered before SvelteKit hydrated
         document.getElementById("pre-splash")?.remove();
 
+        const hasTauriRuntime = !!(window as any).__TAURI_INTERNALS__;
+        if (!hasTauriRuntime) {
+            onReady();
+            return;
+        }
+
         const unlisten = listen("startup_progress", handleProgress);
 
         const crashTimeout = setTimeout(() => {

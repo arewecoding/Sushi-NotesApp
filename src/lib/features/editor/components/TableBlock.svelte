@@ -743,21 +743,21 @@
 
 <div
     bind:this={containerEl}
-    class="relative my-4 flex flex-col gap-2 rounded-md ring-0 outline-none w-full group overflow-hidden bg-background"
+    class="table-block-wrapper group"
     onpaste={handlePaste}
 >
     <!-- Toolbar extracted to MainArea -->
 
-    <div class="overflow-x-auto w-full relative pb-4 px-2">
-        <div class="inline-block min-w-full rounded-xl border border-neutral-800/80 overflow-hidden shadow-lg bg-neutral-950/50">
-            <table class="border-collapse table-fixed relative min-w-full" role="grid">
+    <div class="table-scroll">
+        <div class="table-frame">
+            <table class="sushi-table" role="grid">
             <thead>
                 <tr>
-                    <th class="w-6 p-0 border-0 bg-neutral-900/40 backdrop-blur-sm"></th> <!-- Handle space -->
+                    <th class="table-handle-cell"></th> <!-- Handle space -->
                     {#each block.data.columns as col, cIdx}
                         <th 
                             data-id={col.id}
-                            class="border-b border-r border-neutral-800/80 last:border-r-0 relative select-none truncate align-middle {block.data.has_header_row ? 'bg-neutral-900/80 font-semibold text-neutral-200 text-sm' : 'bg-neutral-900/30'} text-{col.align} transition-colors"
+                            class="table-header-cell {block.data.has_header_row ? 'table-header-strong' : ''} text-{col.align}"
                             style="width: {colWidths[col.id] || col.width}px; height: 32px;"
                             scope="col"
                         >
@@ -770,7 +770,7 @@
                             
                             <input 
                                 type="text"
-                                class="px-2 py-1.5 bg-transparent border-none outline-none w-full font-inherit text-inherit text-center focus:ring-1 focus:ring-blue-500/50 rounded-sm"
+                                class="table-header-input"
                                 value={col.header}
                                 onblur={(e) => {
                                     const val = e.currentTarget.value;
@@ -786,18 +786,18 @@
                             <!-- Resize Handle -->
                             <!-- svelte-ignore a11y_no_static_element_interactions -->
                             <div 
-                                class="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-blue-400 opacity-0 group-hover:opacity-100 z-10" 
+                                class="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-orange-500/60 opacity-0 group-hover:opacity-100 z-10"
                                 aria-label={`Resize column ${col.header}`}
                                 onmousedown={(e) => startColResize(e, col.id, colWidths[col.id] || col.width)}
                             ></div>
 
                             {#if dragOverIndex === cIdx && draggingColId !== null}
-                                <div class="absolute w-0.5 bg-blue-500 h-full top-0 left-0 z-10 -ml-[1px]"></div>
+                                <div class="absolute w-0.5 bg-orange-500 h-full top-0 left-0 z-10 -ml-[1px]"></div>
                             {/if}
                         </th>
                     {/each}
                     {#if dragOverIndex === block.data.columns.length && draggingColId !== null}
-                        <th class="p-0 border-0 relative"><div class="absolute w-0.5 bg-blue-500 h-full top-0 left-0 z-10 -ml-[1px]"></div></th>
+                        <th class="p-0 border-0 relative"><div class="absolute w-0.5 bg-orange-500 h-full top-0 left-0 z-10 -ml-[1px]"></div></th>
                     {/if}
                 </tr>
             </thead>
@@ -806,17 +806,17 @@
                     {@const row = block.data.rows.find(r => r.id === rowId)!}
                     <tr 
                         data-id={rowId}
-                        class="group/row relative transition-colors {block.data.stripe_rows && rIdx % 2 === 1 ? 'bg-neutral-900/30' : 'bg-transparent'} hover:bg-neutral-800/20"
+                        class="table-row group/row {block.data.stripe_rows && rIdx % 2 === 1 ? 'table-row-striped' : ''}"
                     >
                         <!-- Row drag handle -->
-                        <td class="w-6 p-0 border-0 align-middle relative bg-neutral-900/10">
+                        <td class="table-row-handle-cell">
                             <!-- svelte-ignore a11y_no_static_element_interactions -->
                             <div 
                                 class="cursor-grab text-muted-foreground opacity-0 group-hover/row:opacity-100 flex items-center justify-center w-full h-full transition-opacity"
                                 onmousedown={(e) => startRowReorder(e, rowId)}
                             ><GripVertical size={14} /></div>
                             {#if dragOverIndex === rIdx && draggingRowId !== null}
-                                <div class="absolute h-0.5 bg-blue-500 w-[2000px] left-0 top-0 z-10 -mt-[1px]"></div>
+                                <div class="absolute h-0.5 bg-orange-500 w-[2000px] left-0 top-0 z-10 -mt-[1px]"></div>
                             {/if}
                         </td>
 
@@ -830,11 +830,11 @@
                             <td 
                                 id="cell-container-{rowId}-{col.id}"
                                 tabindex={isSelected ? 0 : -1}
-                                class="border-b border-r border-neutral-800/80 last:border-r-0 relative px-2 align-middle cursor-default transition-colors
-                                       {block.data.has_header_col && colIdx === 0 ? 'bg-neutral-900/50 font-medium text-neutral-300 text-sm' : ''}
-                                       {isSelected && !isEditing ? 'bg-blue-950/30 ring-1 ring-inset ring-blue-500/50 z-10' : ''}
-                                       {isEditing ? 'bg-neutral-900 ring-1 ring-inset ring-blue-500 shadow-inner z-20' : ''}
-                                       {isInvalid ? 'ring-1 ring-inset ring-red-500/50 bg-red-950/20' : ''}
+                                class="table-cell
+                                       {block.data.has_header_col && colIdx === 0 ? 'table-cell-header-col' : ''}
+                                       {isSelected && !isEditing ? 'table-cell-selected z-10' : ''}
+                                       {isEditing ? 'table-cell-editing z-20' : ''}
+                                       {isInvalid ? 'table-cell-invalid' : ''}
                                        {block.data.row_height === 'compact' ? 'h-7' : block.data.row_height === 'spacious' ? 'h-14' : 'h-10'}
                                        text-{col.align}"
                                 onclick={(e) => handleCellClick(rowId, col.id, e)}
@@ -845,7 +845,7 @@
                                     <div class="flex items-center justify-{col.align === 'left' ? 'start' : col.align === 'right' ? 'end' : 'center'} w-full h-full">
                                         <input 
                                             type="checkbox" 
-                                            class="w-4 h-4 cursor-pointer" 
+                                            class="table-checkbox"
                                             checked={cell.checked}
                                             onchange={(e) => handleCheckboxToggle(rowId, col.id, e)}
                                         />
@@ -854,15 +854,15 @@
                                 {:else if col.type === 'select'}
                                     <div class="w-full h-full flex items-center justify-{col.align === 'left' ? 'start' : col.align === 'right' ? 'end' : 'center'} truncate">
                                         {#if cell.value}
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-medium bg-primary/10 text-primary truncate max-w-[90%]">{cell.value}</span>
+                                            <span class="table-select-pill">{cell.value}</span>
                                         {/if}
                                     </div>
                                     
                                     {#if selectDropdownOpenFor?.rowId === rowId && selectDropdownOpenFor?.colId === col.id}
-                                        <div class="absolute left-0 top-full mt-1 w-max min-w-full bg-neutral-900 border border-neutral-800 rounded-md shadow-lg p-1 z-50 flex flex-col gap-1">
+                                        <div class="table-select-menu">
                                             <input 
                                                 type="text" 
-                                                class="w-full text-xs px-2 py-1 outline-none border border-neutral-800 bg-neutral-950 rounded text-neutral-300 placeholder:text-neutral-600 focus:border-blue-500/50" 
+                                                class="table-select-input"
                                                 placeholder="New option... (Enter)"
                                                 bind:value={newSelectOption}
                                                 onkeydown={(e) => {
@@ -887,7 +887,7 @@
                                                 }}
                                             />
                                             {#each col.options as opt}
-                                                <button class="w-full text-left px-2 py-1 text-xs text-neutral-300 hover:text-neutral-100 hover:bg-neutral-800 rounded truncate transition-colors" onclick={() => {
+                                                <button class="table-select-option" onclick={() => {
                                                         dispatchBlockUpdate(b => {
                                                             const tr = b.data.rows.find(r => r.id === rowId);
                                                             if (tr) tr.cells[col.id].value = opt;
@@ -914,7 +914,7 @@
                     </tr>
                 {/each}
                 {#if dragOverIndex === sortedRowIds.length && draggingRowId !== null}
-                    <tr><td colspan={block.data.columns.length + 1} class="relative p-0 border-0 h-0"><div class="absolute h-0.5 bg-blue-500 w-[2000px] left-0 top-0 z-10 -mt-[1px]"></div></td></tr>
+                    <tr><td colspan={block.data.columns.length + 1} class="relative p-0 border-0 h-0"><div class="absolute h-0.5 bg-orange-500 w-[2000px] left-0 top-0 z-10 -mt-[1px]"></div></td></tr>
                 {/if}
             </tbody>
             </table>
@@ -922,9 +922,9 @@
     </div>
 
     <!-- Caption -->
-    <div class="w-full flex justify-center pb-2 px-6 mt-2">
+    <div class="table-caption-wrap">
         <textarea 
-            class="text-sm text-neutral-400 outline-none bg-transparent text-center border border-transparent hover:border-neutral-800 focus:border-neutral-700 px-3 py-1.5 rounded-md resize-none w-full max-w-[800px] transition-colors leading-relaxed"
+            class="table-caption"
             placeholder="Add a descriptive caption..."
             rows="1"
             value={block.data.caption || ""}
@@ -942,3 +942,254 @@
         ></textarea>
     </div>
 </div>
+
+<style>
+    .table-block-wrapper {
+        position: relative;
+        display: flex;
+        width: 100%;
+        flex-direction: column;
+        gap: 8px;
+        overflow: visible;
+        outline: none;
+        background: transparent;
+        color: #a1a1aa;
+        font-family: var(--sushi-font-mono);
+        font-size: 12.5px;
+    }
+
+    .table-scroll {
+        position: relative;
+        width: 100%;
+        overflow-x: auto;
+        padding: 10px 12px 4px;
+    }
+
+    .table-frame {
+        display: inline-block;
+        min-width: 100%;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.065);
+        border-radius: 7px;
+        background: #101012;
+        box-shadow: none;
+    }
+
+    .sushi-table {
+        position: relative;
+        min-width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
+
+    .table-handle-cell,
+    .table-row-handle-cell {
+        width: 24px;
+        padding: 0;
+        border: 0;
+        background: rgba(255, 255, 255, 0.015);
+    }
+
+    .table-row-handle-cell {
+        position: relative;
+        vertical-align: middle;
+    }
+
+    .table-header-cell {
+        position: relative;
+        height: 32px;
+        overflow: hidden;
+        border-right: 1px solid rgba(255, 255, 255, 0.06);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        background: rgba(255, 255, 255, 0.025);
+        color: #a1a1aa;
+        font-size: 12px;
+        font-weight: 500;
+        vertical-align: middle;
+        transition: background 0.12s ease;
+    }
+
+    .table-header-cell:last-child,
+    .table-cell:last-child {
+        border-right: 0;
+    }
+
+    .table-header-strong {
+        background: rgba(255, 255, 255, 0.04);
+        color: #d4d4d8;
+        font-weight: 600;
+    }
+
+    .table-header-input {
+        width: 100%;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        outline: none;
+        padding: 6px 8px;
+        text-align: center;
+    }
+
+    .table-header-input:focus {
+        box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.35);
+    }
+
+    .table-row {
+        position: relative;
+        transition: background 0.12s ease;
+    }
+
+    .table-row:hover,
+    .table-row-striped {
+        background: rgba(255, 255, 255, 0.025);
+    }
+
+    .table-cell {
+        position: relative;
+        cursor: default;
+        border-right: 1px solid rgba(255, 255, 255, 0.055);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+        padding: 0 8px;
+        vertical-align: middle;
+        color: #a1a1aa;
+        transition:
+            background 0.12s ease,
+            box-shadow 0.12s ease;
+    }
+
+    .table-cell-header-col {
+        background: rgba(255, 255, 255, 0.025);
+        color: #d4d4d8;
+        font-weight: 500;
+    }
+
+    .table-cell-selected {
+        background: rgba(249, 115, 22, 0.075);
+        box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.45);
+    }
+
+    .table-cell-editing {
+        background: rgba(255, 255, 255, 0.045);
+        box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.7);
+    }
+
+    .table-cell-invalid {
+        background: rgba(239, 68, 68, 0.12);
+        box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.5);
+    }
+
+    .table-checkbox {
+        width: 15px;
+        height: 15px;
+        cursor: pointer;
+        accent-color: #f97316;
+    }
+
+    .table-select-pill {
+        display: inline-flex;
+        max-width: 90%;
+        align-items: center;
+        overflow: hidden;
+        border: 1px solid rgba(249, 115, 22, 0.24);
+        border-radius: 999px;
+        background: rgba(249, 115, 22, 0.085);
+        color: #fdba74;
+        font-size: 11px;
+        font-weight: 500;
+        padding: 1px 8px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .table-select-menu {
+        position: absolute;
+        left: 0;
+        top: 100%;
+        z-index: 50;
+        display: flex;
+        width: max-content;
+        min-width: 100%;
+        flex-direction: column;
+        gap: 3px;
+        margin-top: 4px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 7px;
+        background: #18181b;
+        padding: 4px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    .table-select-input {
+        width: 100%;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 5px;
+        background: #101012;
+        color: #d4d4d8;
+        font: inherit;
+        font-size: 12px;
+        outline: none;
+        padding: 5px 8px;
+    }
+
+    .table-select-input:focus {
+        border-color: rgba(249, 115, 22, 0.55);
+    }
+
+    .table-select-option {
+        width: 100%;
+        overflow: hidden;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: #a1a1aa;
+        cursor: pointer;
+        font: inherit;
+        font-size: 12px;
+        padding: 5px 8px;
+        text-align: left;
+        text-overflow: ellipsis;
+        transition:
+            background 0.12s ease,
+            color 0.12s ease;
+        white-space: nowrap;
+    }
+
+    .table-select-option:hover {
+        background: rgba(255, 255, 255, 0.055);
+        color: #f4f4f5;
+    }
+
+    .table-caption-wrap {
+        display: flex;
+        width: 100%;
+        justify-content: center;
+        padding: 0 24px 10px;
+    }
+
+    .table-caption {
+        width: 100%;
+        max-width: 760px;
+        resize: none;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        background: transparent;
+        color: #71717a;
+        font: inherit;
+        font-size: 12px;
+        line-height: 1.6;
+        outline: none;
+        padding: 5px 10px;
+        text-align: center;
+        transition:
+            border-color 0.12s ease,
+            color 0.12s ease;
+    }
+
+    .table-caption:hover,
+    .table-caption:focus {
+        border-color: rgba(255, 255, 255, 0.08);
+        color: #a1a1aa;
+    }
+</style>
