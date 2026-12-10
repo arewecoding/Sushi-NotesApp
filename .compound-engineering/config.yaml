@@ -1,0 +1,11 @@
+# Compound Engineering Configuration for Sushi
+# Routes /ce-plan, /ce-brainstorm, /ce-work, /ce-compound, and /ce-compound-refresh
+# into Sushi's canonical engineering memory directory.
+
+docs_root: build_docs/permanent
+plan_output: md
+plan_skip_scoping_confirm: false
+
+packs:
+  - source: agent_docs/packs/sushi-engineering
+    id: sushi-engineering

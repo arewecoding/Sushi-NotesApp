@@ -264,6 +264,14 @@ Standardized registry for all block types.
 - **Input Syntax**: `build_block(type, note_id, **kwargs)`
 - **Types**: `TextBlock`, `CanvasBlock`, `CodeBlock`, `TodoBlock`.
 - **Policy**: Every block is assigned a immutable `uuid4` at birth.
+- **Grounded Plugin Contract**: `core.markdown` is the first block whose
+  render/serialize/deserialize/version metadata is owned by the shared
+  `block-plugin-registry.json`. Python's `TextBlock` and the frontend Markdown
+  adapter consume that same entry. Other block factories remain on their
+  existing paths until the contract is generalized by later foundation work.
+- **Compatibility**: Markdown keeps persisted type `text` and `.jnote` storage.
+  Legacy missing defaults are normalized; unregistered block types pass through
+  without being misclassified as Markdown.
 
 ---
 

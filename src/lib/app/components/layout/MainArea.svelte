@@ -89,6 +89,12 @@
     import PDFViewer from "$lib/features/pdf/components/PDFViewer.svelte";
     import { serializeLink } from "$lib/utils/linkParser";
     import { addToast } from "$lib/shared/state/toastStore";
+    import {
+        deserializeBlockForEditing,
+        isMarkdownBlock,
+        markdownPlugin,
+        serializeBlockForPersistence,
+    } from "$lib/features/editor/core/blockPluginContract";
 
     let { browserHarness = false } = $props<{ browserHarness?: boolean }>();
 
@@ -224,7 +230,7 @@
                 initializedNoteId = noteId;
                 lastInitializedVersion = version;
                 currentTitle = content.title;
-                currentBlocks = content.blocks;
+                currentBlocks = content.blocks.map(deserializeBlockForEditing);
 
                 // Build content and language maps for blocks
                 blockContents = {};
@@ -401,6 +407,12 @@
         
         // Build blocks array from our non-reactive storage
         const blocksToSave = currentBlocks.map((block) => {
+            if (isMarkdownBlock(block)) {
+                return serializeBlockForPersistence(
+                    block,
+                    blockContents[block.blockId] ?? String(block.data?.content ?? ""),
+                );
+            }
             // Table and canvas blocks own their data completely —
             // don't inject content/code fields into them.
             if (block.type === "table" || block.type === "canvas") {
@@ -481,7 +493,7 @@
             blockId,
             type,
             data,
-            version: "1",
+            version: type === markdownPlugin.blockType ? markdownPlugin.version : "1",
             tags: [],
             backlinks: [],
         };
@@ -1110,7 +1122,7 @@
                             <!-- svelte-ignore a11y_no_static_element_interactions -->
                             <div
                                 class="block-wrapper"
-                                class:block-artifact={block.type !== "text" && block.type !== "todo"}
+                                class:block-artifact={!isMarkdownBlock(block) && block.type !== "todo"}
                                 class:block-hovered={hoveredBlockId ===
                                     block.blockId}
                                 class:block-menu-open={openBlockMenuId ===
@@ -1180,7 +1192,7 @@
                                 </div>
 
                                 <div class="block-card">
-                                    {#if block.type === "text"}
+                                    {#if isMarkdownBlock(block)}
                                         <!-- RichTextBlock: markdown + KaTeX + links, Typora-style edit -->
                                         <RichTextBlock
                                             bind:this={blockRefs[block.blockId]}

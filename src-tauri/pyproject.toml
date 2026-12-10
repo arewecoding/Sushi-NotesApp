@@ -32,3 +32,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages]
 find = { where = ["src-python"] }
+
+[tool.setuptools.package-data]
+"sushi.domains.notes" = ["block-plugin-registry.json"]

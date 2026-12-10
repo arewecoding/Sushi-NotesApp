@@ -8,6 +8,7 @@ from sushi.models import OpenNoteRequest, CreateNoteRequest, CreateBlockRequest,
 from sushi.logger import sys_log, LogSource, LogLevel
 from sushi.ipc.registry import commands
 from sushi.ipc.serialization import _dict_to_camel
+from sushi.block_factory import UnifiedBlockFactory
 
 
 @commands.command()
@@ -100,7 +101,10 @@ async def open_note(
         return NoteContent(
             note_id=active_note.note_id,
             title=active_note.note_obj.metadata.title,
-            blocks=[_dict_to_camel(b.to_dict()) for b in active_note.note_obj.blocks],
+            blocks=[
+                _dict_to_camel(UnifiedBlockFactory.serialize_block(b.to_dict()))
+                for b in active_note.note_obj.blocks
+            ],
         )
     except Exception as e:
         sys_log.log(LogSource.API, LogLevel.ERROR, f"open_note failed: {e}")

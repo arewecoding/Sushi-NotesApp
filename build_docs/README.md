@@ -15,8 +15,10 @@ build_docs/
 │   ├── build/         # Preserved implementation reports and build knowledge
 │   ├── ideas/         # Proposals that have not necessarily been approved
 │   ├── operational/   # Known issues, diagnostics, release and support knowledge
+│   ├── plans/         # Durable implementation plans generated via /ce-plan
 │   ├── project/       # Project briefs, roadmaps, and durable planning context
-│   └── research/      # Investigations, comparisons, audits, and recommendations
+│   ├── research/      # Investigations, comparisons, audits, and recommendations
+│   └── solutions/     # Compound engineering learnings captured via /ce-compound
 └── sessions/
     └── YYYY-MM-DD-topic/
         ├── README.md  # Session goal, result, decisions, and follow-ups

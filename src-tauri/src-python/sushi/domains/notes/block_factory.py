@@ -1,9 +1,15 @@
+from __future__ import annotations
+
 import uuid
-from typing import Dict, Type
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, Dict, Type
 from pathlib import Path
 import structlog
 
-from sushi.resource_manager import ResourceManager
+from sushi.domains.notes.plugin_contract import get_block_plugin
+
+if TYPE_CHECKING:
+    from sushi.resource_manager import ResourceManager
 
 log = structlog.get_logger(__name__)
 
@@ -20,21 +26,114 @@ class BlockFactory:
         return "block_id" in block_data and "type" in block_data
 
     @classmethod
+    def serialize(cls, block_data: Mapping[str, Any]) -> Dict[str, Any]:
+        """Convert an in-memory block mapping to the persisted `.jnote` shape."""
+        return dict(block_data)
+
+    @classmethod
+    def deserialize(cls, block_data: Mapping[str, Any]) -> Dict[str, Any]:
+        """Convert a persisted block mapping to the in-memory block shape."""
+        return dict(block_data)
+
+    @classmethod
+    def version(cls) -> str:
+        return "1.0"
+
+    @classmethod
     def on_delete(cls, block_data: Dict, resource_manager: ResourceManager) -> None:
         """Handles any cleanup logic when a block is deleted."""
         pass
 
 
 class TextBlock(BlockFactory):
+    """Executable Python adapter for the shared ``core.markdown`` entry."""
+
+    DESCRIPTOR = get_block_plugin("core.markdown")
+
     @classmethod
     def create(cls, note_id: str, resource_manager: ResourceManager, note_dir: Path, **kwargs) -> Dict:
         return {
             "block_id": str(uuid.uuid4()),
-            "type": "text",
+            "type": cls.DESCRIPTOR.block_type,
             "data": {
-                "content": kwargs.get("content", ""),
-                "format": kwargs.get("format", "markdown"),
-            }
+                "content": kwargs.get("content", cls.DESCRIPTOR.data_defaults["content"]),
+                "format": kwargs.get("format", cls.DESCRIPTOR.data_defaults["format"]),
+            },
+            "version": cls.version(),
+            "tags": [],
+            "backlinks": [],
+        }
+
+    @classmethod
+    def validate(cls, block_data: Dict) -> bool:
+        if not super().validate(block_data):
+            return False
+        if not isinstance(block_data.get("block_id"), str) or not block_data["block_id"]:
+            return False
+        if block_data.get("type") != cls.DESCRIPTOR.block_type:
+            return False
+        version = block_data.get("version", cls.version())
+        if version != cls.version():
+            return False
+        data = block_data.get("data")
+        if not isinstance(data, Mapping):
+            return False
+        if not isinstance(block_data.get("tags", []), list):
+            return False
+        if not isinstance(block_data.get("backlinks", []), list):
+            return False
+        content = data.get("content", cls.DESCRIPTOR.data_defaults["content"])
+        markdown_format = data.get("format", cls.DESCRIPTOR.data_defaults["format"])
+        return isinstance(content, str) and markdown_format == "markdown"
+
+    @classmethod
+    def serialize(cls, block_data: Mapping[str, Any]) -> Dict[str, Any]:
+        normalized = cls.deserialize(block_data)
+        if not cls.validate(normalized):
+            raise ValueError("invalid core.markdown block")
+        return normalized
+
+    @classmethod
+    def deserialize(cls, block_data: Mapping[str, Any]) -> Dict[str, Any]:
+        data = block_data.get("data", {})
+        if not isinstance(data, Mapping):
+            raise ValueError("core.markdown data must be an object")
+        tags = block_data.get("tags", [])
+        backlinks = block_data.get("backlinks", [])
+        if not isinstance(tags, list) or not isinstance(backlinks, list):
+            raise ValueError("core.markdown tags and backlinks must be arrays")
+        normalized_data = dict(data)
+        normalized_data.setdefault("content", cls.DESCRIPTOR.data_defaults["content"])
+        normalized_data.setdefault("format", cls.DESCRIPTOR.data_defaults["format"])
+        raw_version = block_data.get("version", cls.version())
+        normalized_version = cls.version() if raw_version == "1" else raw_version
+        normalized = {
+            "block_id": block_data.get("block_id"),
+            "type": block_data.get("type", cls.DESCRIPTOR.block_type),
+            "data": normalized_data,
+            "version": normalized_version,
+            "tags": list(tags),
+            "backlinks": list(backlinks),
+        }
+        if not cls.validate(normalized):
+            raise ValueError("invalid core.markdown block")
+        return normalized
+
+    @classmethod
+    def version(cls) -> str:
+        return cls.DESCRIPTOR.version
+
+    @classmethod
+    def render_capabilities(cls) -> Dict[str, Dict[str, str | None]]:
+        return {
+            "full_page": {
+                "status": cls.DESCRIPTOR.full_page.status,
+                "adapter": cls.DESCRIPTOR.full_page.adapter,
+            },
+            "small_mode": {
+                "status": cls.DESCRIPTOR.small_mode.status,
+                "adapter": cls.DESCRIPTOR.small_mode.adapter,
+            },
         }
 
 
@@ -218,6 +317,22 @@ class UnifiedBlockFactory:
         block_type = block_data.get("type", "text")
         factory = cls._FACTORIES.get(block_type, TextBlock)
         return factory.validate(block_data)
+
+    @classmethod
+    def serialize_block(cls, block_data: Mapping[str, Any]) -> Dict[str, Any]:
+        block_type = block_data.get("type", "text")
+        factory = cls._FACTORIES.get(str(block_type))
+        if factory is None:
+            return dict(block_data)
+        return factory.serialize(block_data)
+
+    @classmethod
+    def deserialize_block(cls, block_data: Mapping[str, Any]) -> Dict[str, Any]:
+        block_type = block_data.get("type", "text")
+        factory = cls._FACTORIES.get(str(block_type))
+        if factory is None:
+            return dict(block_data)
+        return factory.deserialize(block_data)
 
     @classmethod
     def delete_block_resources(cls, block_data: Dict, resource_manager: ResourceManager):

@@ -28,6 +28,10 @@ errors. They should not own business rules or persistence details.
 
 ## Persistence Rules
 
+- Consult [`storage-and-config-architecture.md`](storage-and-config-architecture.md)
+  for mandatory rules on `platformdirs` directory resolution, portable relative
+  paths in `sushi.db`, config/feature-flag default merging, and temp file
+  lifecycle cleanup.
 - Use the existing filesystem and domain helpers for `.jnote`, `.jcanvas`,
   settings, PDF annotations, and index data.
 - Preserve atomic writes and migrations.

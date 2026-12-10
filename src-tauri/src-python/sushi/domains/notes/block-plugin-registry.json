@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "plugins": [
+    {
+      "pluginId": "core.markdown",
+      "blockType": "text",
+      "version": "1.0",
+      "dataSchema": {
+        "required": {
+          "content": "string",
+          "format": "string"
+        },
+        "defaults": {
+          "content": "",
+          "format": "markdown"
+        }
+      },
+      "contract": {
+        "render": {
+          "signature": "render(block, context) -> view",
+          "fullPage": {
+            "status": "available",
+            "adapter": "RichTextBlock"
+          },
+          "smallMode": {
+            "status": "planned",
+            "adapter": null
+          }
+        },
+        "serialize": {
+          "signature": "serialize(block) -> persisted_block"
+        },
+        "deserialize": {
+          "signature": "deserialize(persisted_block) -> block"
+        },
+        "version": {
+          "signature": "version() -> semantic_version"
+        }
+      }
+    }
+  ]
+}

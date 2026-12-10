@@ -332,7 +332,8 @@ class ActiveNote:
                 "tags": block_dict.get("tags", []),
                 "backlinks": block_dict.get("backlinks", []),
             }
-            new_blocks.append(NoteBlock.from_dict(block_data))
+            normalized_block = UnifiedBlockFactory.deserialize_block(block_data)
+            new_blocks.append(NoteBlock.from_dict(normalized_block))
 
         self.note_obj.blocks = new_blocks
         self.is_dirty = True

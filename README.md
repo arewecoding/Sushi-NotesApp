@@ -3,9 +3,7 @@
 
   # Sushi
 
-  **A local-first workspace for notes, documents, drawings, and grounded AI.**
-
-  Built with Svelte 5, Tauri, embedded Python, and Rust/WASM.
+  **A local-first desktop workspace for notes, PDFs, drawings, and grounded AI.**
 
   ![Status](https://img.shields.io/badge/status-active_development-f59e0b)
   ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
@@ -14,54 +12,20 @@
   ![Rust](https://img.shields.io/badge/Rust-WASM-000000?logo=rust&logoColor=white)
 </div>
 
-> [!NOTE]
-> Sushi is under active development. It is suitable for experimentation and development, but it is not yet a production release. Back up important vaults before testing new builds.
+> [!WARNING]
+> Sushi is pre-release software. Back up any vault before pointing a new build at it.
 
-## What is Sushi?
+Sushi keeps your notes as plain files in a folder you own. It needs no account and no network connection for core editing, search, or reading. SQLite holds only indexes that can be rebuilt; the source of truth is the `.jnote` files on disk.
 
-Sushi is a desktop knowledge workspace designed around one simple idea: your notes should remain useful even when the app, an account, or an internet connection is unavailable.
+## Features
 
-It combines a block-based editor with a filesystem-backed vault, PDF reading, an infinite canvas, full-text search, and chat grounded in your own notes. Notes currently live on disk as human-inspectable JSON-based `.jnote` files, while SQLite is used for rebuildable indexes rather than as the source of truth.
-
-## Highlights
-
-- **Local-first vaults** — keep notes and resources on your own filesystem.
-- **Block-based editing** — compose rich text, code, LaTeX, tables, images, references, and canvas blocks.
-- **Safe persistence** — debounced autosave, atomic writes, format migrations, and external-change detection protect note data.
-- **Fast navigation and search** — a live file tree and SQLite FTS5 index make larger vaults easier to explore.
-- **PDF workspace** — read PDFs with continuous or single-page viewing and text selection.
-- **Infinite canvas** — a Rust/WASM canvas engine supports drawing and spatial thinking.
-- **Grounded chat** — retrieve relevant blocks locally and produce answers with citations; model-backed generation is optional.
-- **Desktop-native shell** — Tauri keeps the application lightweight while Python handles knowledge and document workflows.
-
-## Why I built it
-
-Most note-taking tools force a choice: simple local files with limited interaction, or powerful features tied to a hosted platform. I wanted a workspace that could offer rich editing, visual thinking, document reading, and AI-assisted discovery without giving up ownership of the underlying data.
-
-Sushi is also an exploration of a hybrid desktop architecture. It uses the web ecosystem for a responsive interface, Rust for native integration and performance-sensitive canvas work, and Python for filesystem, search, PDF, and AI capabilities.
-
-## What I considered
-
-Several principles guide the project:
-
-- **Data ownership:** note content should remain local, portable, and recoverable.
-- **Data safety:** saves must be atomic, existing formats must stay compatible, and migrations must be deliberate.
-- **Offline usefulness:** editing, navigation, and lexical retrieval should not depend on a network connection.
-- **Responsiveness:** typing and drawing should avoid unnecessary UI updates or IPC work.
-- **Clear boundaries:** the frontend, IPC layer, application services, domains, and infrastructure each have a focused role.
-- **Extensibility:** block types and larger subsystems should evolve without turning the editor or backend into a monolith.
-- **Honest trade-offs:** indexes can be rebuilt; user-authored files cannot. Correctness is prioritized accordingly.
-
-## Challenges I faced
-
-The hardest work has been at the boundaries between systems:
-
-- **Keeping files and UI state in sync.** Autosave and filesystem watching can report the app's own writes as external edits, so Sushi needs echo suppression and careful reconciliation.
-- **Protecting editable content performance.** Updating the full Svelte block tree on every keystroke can disturb cursor position and create lag, so editing state is synchronized deliberately.
-- **Maintaining contracts across languages.** TypeScript, Python, and Rust must agree on command names, payloads, errors, and persisted block formats.
-- **Embedding and debugging Python inside Tauri.** The hybrid runtime is powerful but has a smaller ecosystem and a more involved toolchain than a conventional web app.
-- **Combining different content types.** Notes, PDFs, canvas data, images, search indexes, and AI citations have different lifecycles and failure modes.
-- **Growing without rewriting.** The project began with broader services and is being moved toward clearer feature, domain, and infrastructure boundaries in small compatibility-preserving steps.
+- **Local vaults:** notes and resources live on your filesystem as human-readable JSON (`.jnote`).
+- **Block editor:** rich text (Markdown + KaTeX), code, tables, images, references, and canvas blocks.
+- **Safe saves:** debounced autosave, atomic writes, format migrations, and external-change detection.
+- **Search:** live file tree plus a SQLite FTS5 full-text index.
+- **PDF reader:** continuous or single-page view with text selection.
+- **Infinite canvas:** drawing and spatial layout powered by a Rust/WASM engine.
+- **Grounded chat:** local retrieval with citations to your own blocks; LLM generation is optional.
 
 ## Architecture
 
@@ -75,31 +39,30 @@ flowchart LR
     Python --> Resources["PDF and canvas resources"]
 ```
 
-| Layer | Main responsibility |
+| Layer | Responsibility |
 |---|---|
-| SvelteKit + TypeScript | Application shell, editor, file tree, PDF viewer, search, settings, and chat UI |
-| Tauri + Rust | Desktop lifecycle, native capabilities, and embedded Python bootstrap |
-| Python | Vault services, persistence, migrations, indexing, PDF processing, and agent workflows |
-| Rust/WASM | Performance-sensitive canvas state and rendering logic |
+| SvelteKit + TypeScript (`src/`) | App shell, editor, file tree, PDF viewer, search, settings, chat UI |
+| Tauri + Rust (`src-tauri/src/`) | Desktop lifecycle, native capabilities, embedded Python bootstrap |
+| Python (`src-tauri/src-python/sushi/`) | Vault services, persistence, migrations, indexing, PDF processing, agents |
+| Rust/WASM (`Canvas/canvas-engine/`) | Canvas state and rendering |
 
-For a deeper technical view, see the [backend architecture](documentation/backend-architecture.md) and [engineering documentation](documentation/README.md).
+More detail: [backend architecture](documentation/backend-architecture.md) · [engineering docs](documentation/README.md).
 
 ## Getting started
 
 ### Prerequisites
 
-Sushi is currently developed primarily on Windows. You will need:
+Sushi is developed mainly on Windows.
 
 - [Node.js](https://nodejs.org/) and [pnpm](https://pnpm.io/)
-- [Rust](https://www.rust-lang.org/tools/install) with the standard Tauri system prerequisites
-- [uv](https://docs.astral.sh/uv/) for the Python environment
-- [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/) for the canvas engine
-- Python 3.10 or newer
+- [Rust](https://www.rust-lang.org/tools/install) plus the [Tauri system prerequisites](https://v2.tauri.app/start/prerequisites/)
+- [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/)
+- [uv](https://docs.astral.sh/uv/) and Python 3.10+
 
 ### Run in development
 
 ```powershell
-git clone <your-fork-or-repository-url>
+git clone --recurse-submodules https://github.com/arewecoding/Sushi-NotesApp.git sushi
 cd sushi
 
 pnpm install
@@ -107,19 +70,28 @@ uv sync
 uv run pnpm tauri dev
 ```
 
-`uv run` provides the active Python environment expected by the embedded runtime. The development command also builds the WASM canvas package before starting Vite and Tauri.
+If you already cloned without submodules, run `git submodule update --init` to fetch the canvas engine.
 
-### Useful checks
+`uv run` exposes the Python environment that the embedded runtime expects. `tauri dev` builds the WASM canvas package before starting Vite.
+
+### Checks
+
+Run from the repository root:
 
 ```powershell
-pnpm check
-pnpm build
-uv run --project src-tauri python ../scripts/check_architecture.py
-uv run --project src-tauri python -m unittest discover -s tests
-cargo check --manifest-path src-tauri/Cargo.toml
+pnpm check                                                   # Svelte + TypeScript
+uv run --project src-tauri python scripts/check_architecture.py  # layering rules
+cargo check --manifest-path src-tauri/Cargo.toml             # Rust shell
 ```
 
-Run the checks relevant to the area you change. Building a distributable desktop bundle additionally requires a standalone Python runtime; platform scripts and notes live in [`scripts/`](scripts/README.md).
+Python tests run from `src-tauri/`:
+
+```powershell
+cd src-tauri
+uv run python -m unittest discover -s tests
+```
+
+Building a distributable bundle also needs a standalone Python runtime; see [`scripts/README.md`](scripts/README.md).
 
 ## Project structure
 
@@ -127,24 +99,24 @@ Run the checks relevant to the area you change. Building a distributable desktop
 sushi/
 ├── src/                         # SvelteKit frontend
 │   └── lib/
-│       ├── app/                 # Application shell and layout state
+│       ├── app/                 # App shell and layout state
 │       ├── features/            # Editor, canvas, PDF, search, chat, settings
-│       ├── ipc/clients/         # Frontend-to-Python command clients
-│       └── shared/              # Shared UI, state, and utilities
+│       ├── ipc/clients/         # Typed clients for Python IPC commands
+│       └── shared/              # Shared UI, state, utilities
 ├── src-tauri/
-│   ├── src/                     # Thin Rust/Tauri shell
-│   ├── src-python/sushi/        # Python application, domains, IPC, infrastructure
-│   └── tests/                   # Python backend tests
-├── Canvas/canvas-engine/        # Rust canvas compiled to WebAssembly
-├── documentation/               # Canonical product and architecture docs
-├── build_docs/                  # Engineering decisions, research, and project memory
-└── scripts/                     # Build and architecture utilities
+│   ├── src/                     # Rust/Tauri shell
+│   ├── src-python/sushi/        # Python app: domains, IPC, infrastructure
+│   └── tests/                   # Python tests
+├── Canvas/                      # Canvas engine (git submodule, Rust → WASM)
+├── documentation/               # Product and architecture docs
+├── build_docs/                  # ADRs, plans, research, engineering notes
+└── scripts/                     # Build and architecture tooling
 ```
 
-## Current direction
+## Roadmap
 
-The immediate focus is strengthening the foundation behind the existing experience: clearer block contracts, stable local persistence, smaller service boundaries, reliable tests, and a migration path for future self-contained note packages. Cloud synchronization and multi-device conflict resolution are intentionally not treated as solved problems yet.
+Current work is on the foundation: explicit block/plugin contracts shared by Python and TypeScript, stable local persistence, smaller service boundaries, and a migration path to self-contained note packages. Sync and multi-device conflict resolution are not implemented.
 
 ## Contributing
 
-This is an evolving project, so small, focused contributions are easiest to review. Before changing persisted formats or IPC payloads, read [`AGENTS.md`](AGENTS.md) and the relevant documents in [`agent_docs/`](agent_docs/NAVIGATION.md). Please include focused validation and update canonical documentation when behavior changes.
+Keep changes small and focused. Before you change persisted formats or IPC payloads, read [`AGENTS.md`](AGENTS.md) and the relevant guides in [`agent_docs/`](agent_docs/NAVIGATION.md). Include validation for what you changed, and update `documentation/` when behavior changes.

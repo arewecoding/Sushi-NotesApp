@@ -69,3 +69,4 @@ Canvas/canvas-engine/pkg/
 /tmp_replica/
 svelte-check-output*.txt
 svelte_check_output*.txt
+/.artifacts/
