@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [
     { name = "you" }
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     "pytauri == 0.8.*",
     "pydantic == 2.*",
@@ -14,14 +14,13 @@ dependencies = [
     "ijson >= 3.0",
     "watchdog >= 3.0",
     "structlog >= 24.0",
-    # RAG Pipeline dependencies
+    # Grounded answer generation
     "google-genai >= 1.0.0",
-    "faiss-cpu >= 1.7.4",
-    "networkx >= 3.0",
     "httpx >= 0.25.0",
-    "numpy >= 1.24.0",
     # PDF rendering & text extraction
     "pymupdf >= 1.24",
+    "openai-agents==0.18.2",
+    "pydantic-settings>=2.11.0",
 ]
 
 [project.entry-points.pytauri]
@@ -33,3 +32,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages]
 find = { where = ["src-python"] }
+
+[tool.setuptools.package-data]
+"sushi.domains.notes" = ["block-plugin-registry.json"]

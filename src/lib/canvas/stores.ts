@@ -1,5 +1,5 @@
 import { derived } from 'svelte/store';
-import { featureFlags as unifiedFlags, initFeatureFlags } from '$lib/stores/featureFlagStore';
+import { featureFlags as unifiedFlags, initFeatureFlags } from '$lib/app/state/featureFlagStore';
 
 /**
  * Canvas-specific feature flags — derived from the unified featureFlagStore.
@@ -17,7 +17,7 @@ export const featureFlags = derived(unifiedFlags, ($f) => ({
 }));
 
 /**
- * @deprecated Use `initFeatureFlags()` from `$lib/stores/featureFlagStore` instead.
+ * @deprecated Use `initFeatureFlags()` from `$lib/app/state/featureFlagStore` instead.
  * Kept for backward compatibility with CanvasView.svelte.
  */
 export async function initFlags() {

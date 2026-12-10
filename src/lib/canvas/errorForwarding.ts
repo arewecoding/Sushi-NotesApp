@@ -5,7 +5,7 @@
  * backend via the log_error_cmd IPC command for centralized logging.
  */
 
-import { canvasInvoke } from "$lib/client/canvasApi";
+import { canvasInvoke } from "$lib/ipc/clients/canvasApi";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let engine: any = null;

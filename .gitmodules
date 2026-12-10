@@ -1,0 +1,4 @@
+[submodule "Canvas"]
+	path = Canvas
+	url = https://github.com/arewecoding/Sushi-Canvas.git
+	branch = main

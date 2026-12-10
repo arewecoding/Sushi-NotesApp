@@ -39,6 +39,7 @@
   let bgCtx: CanvasRenderingContext2D | null = null;
   export let bgConfig: BackgroundConfig = { type: 'none', color: '#d0d0d0', spacing: 20 };
   export let transparentBackground: boolean = false;
+  export let canvasBackground: string = RENDER.CANVAS_BACKGROUND;
   export let disableWheel: boolean = false; // Phase 13.5: pass true when PDFViewer manages scroll
   export let disableShortcuts: boolean = false;
 
@@ -615,6 +616,14 @@
     dispatchAction(actionCtx, payload);
   }
 
+  export function clearCanvas(): void {
+    if (!engine) return;
+    engine.clear();
+    actionCtx.syncState();
+    updateHistoryState();
+    markDirty(true);
+  }
+
   export function serialize(): string {
     if (!engine) return '';
     try {
@@ -909,7 +918,7 @@
 
   // Re-render background whenever individual config fields change (e.g. spacing slider).
   // The block above only fires on reference changes; this one fires on property mutations.
-  $: bgConfig && bgCtx && void [bgConfig.spacing, bgConfig.type, bgConfig.color] && renderBackground(bgConfig, currentViewport);
+  $: bgConfig && bgCtx && void [bgConfig.spacing, bgConfig.type, bgConfig.color, canvasBackground, transparentBackground] && renderBackground(bgConfig, currentViewport);
 
   // ─── Phase B Bounded Canvas (Exports) ──────────────────────────────
 
@@ -971,7 +980,7 @@
     
     if (!transparentBackground) {
       // Fill the background layer with the original baseline canvas color
-      bgCtx.fillStyle = RENDER.CANVAS_BACKGROUND;
+      bgCtx.fillStyle = canvasBackground;
       bgCtx.fillRect(0, 0, w, h);
     }
 
@@ -1173,7 +1182,7 @@
     ctx.shadowColor = RENDER.PAGE_SHADOW_COLOR;
     ctx.shadowBlur = RENDER.PAGE_SHADOW_BLUR;
     ctx.shadowOffsetY = RENDER.PAGE_SHADOW_OFFSET_Y;
-    ctx.fillStyle = RENDER.CANVAS_BACKGROUND;
+    ctx.fillStyle = canvasBackground;
     ctx.fillRect(sx, sy, sw, sh);
     ctx.shadowColor = 'transparent';
 

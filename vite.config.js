@@ -24,7 +24,7 @@ export default defineConfig(async () => ({
     },
     watch: {
       // 3. tell vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**", "**/.venv/**", "**/*.jnote"],
+      ignored: ["**/src-tauri/**", "**/target/**", "**/.venv/**", "**/*.jnote"],
     },
   },
 }));
